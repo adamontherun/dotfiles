@@ -49,8 +49,8 @@ Tell the user when setup is done, when the tests finish, and what it cost (`boat
 It is not tied to a thread, branch or PR: settling or merging does nothing to it.
 
 - `boat run` deletes it when the command ends, passes or fails, and when the `boat` process gets a normal stop signal. Stop the `boat` process itself: stopping only a wrapper such as `pnpm` leaves it running.
-- If `boat run` is killed outright or this machine crashes, nothing deletes the sandbox. It stops at its auto-stop time, and stopped sandboxes are not billed.
-- `boat new` sandboxes stay until you delete them, or stop at their `--ttl` (1 hour by default).
+- If `boat run` is killed outright or this machine crashes, boat deletes the sandbox by itself within about 15 minutes. While `boat run` is alive it keeps moving that deadline, so long jobs are not cut off.
+- `boat new` sandboxes stay until you delete them, or stop at their `--ttl` (1 hour by default). A stopped one is not billed.
 
 Before you finish, run `boat list` and delete any sandbox you created that is still there. Every agent on every machine shares one account, so the list also shows other agents' sandboxes, and they count toward the same limit. `boat history <id>` shows what ran in one: if it is not your command, leave it alone.
 
