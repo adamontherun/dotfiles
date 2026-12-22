@@ -52,7 +52,7 @@ It is not tied to a thread, branch or PR: settling or merging does nothing to it
 - If `boat run` is killed outright or this machine crashes, nothing deletes the sandbox. It stops at its auto-stop time, and stopped sandboxes are not billed.
 - `boat new` sandboxes stay until you delete them, or stop at their `--ttl` (1 hour by default).
 
-Before you finish, run `boat list` and delete any sandbox you created that is still there. `boat history <id>` shows what ran in it.
+Before you finish, run `boat list` and delete any sandbox you created that is still there. Every agent on every machine shares one account, so the list also shows other agents' sandboxes, and they count toward the same limit. `boat history <id>` shows what ran in one: if it is not your command, leave it alone.
 
 ## A sandbox you keep using
 
