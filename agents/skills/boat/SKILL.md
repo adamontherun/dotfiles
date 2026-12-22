@@ -49,6 +49,6 @@ boat delete "$id" --yes
 
 ## When it fails
 
-- Not signed in: `(set -a; . ~/.config/secrets/env; printf '%s' "$BOAT_API_KEY" | boat login --key-stdin)`
+- Not signed in (don't export the key: the CLI then skips saving it): `(. ~/.config/secrets/env; printf '%s' "$BOAT_API_KEY" | boat login --key-stdin)`
 - `limit_reached`, `rate_limited` or `trial_compute_limit_reached`: delete your own finished sandboxes and retry once. Otherwise run the job here, one at a time, and tell the user.
 - Anything else: `boat <command> --help`, or the docs index at https://docs.boat.dev/llms.txt (add `.md` to any page URL).
