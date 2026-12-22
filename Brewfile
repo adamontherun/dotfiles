@@ -22,6 +22,7 @@ brew "wget"
 brew "gh"
 brew "git"
 brew "git-lfs"
+brew "gitleaks"   # secret scan before pushing (factory)
 
 # Languages
 brew "mise"     # per-project Node versions
@@ -113,6 +114,7 @@ vscode "yzhang.markdown-all-in-one"
 # Global CLIs
 uv "graphifyy"
 uv "ruff"
+uv "squawk-cli"   # Postgres migration linter (factory db-check); no Homebrew formula
 uv "tools-registry[proxy]"
 npm "@aws/agentcore"
 npm "@fission-ai/openspec"
