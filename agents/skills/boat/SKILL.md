@@ -1,6 +1,6 @@
 ---
 name: boat
-description: Run work in a throwaway cloud Linux machine with the boat CLI. Use it without asking whenever this machine is short on memory, CPU or disk, before heavy builds, full test suites, Docker builds or parallel jobs (run machine-pressure first), when a local job is killed, runs out of memory or crawls, for untrusted code, clean Linux runs and preview links, and whenever the user mentions boat, a cloud sandbox or a cloud VM. Not for iOS, macOS or Xcode work.
+description: Run work in a throwaway cloud Linux machine with the boat CLI. Always use it, without asking, for browser (end-to-end) tests, integration tests, full test suites and Docker builds. Also use it for other heavy jobs when machine-pressure says constrained, when a local job is killed, runs out of memory or crawls, for untrusted code, clean Linux runs and preview links, and whenever the user mentions boat, a cloud sandbox or a cloud VM. Not for questions, code reading, edits, lint or a few unit tests, and not for iOS, macOS or Xcode work.
 ---
 
 # boat
@@ -9,12 +9,11 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 
 ## When to use it
 
-Run `~/.local/bin/machine-pressure` before a heavy job. It prints `ok` or `constrained: <why>`.
-
-- `constrained`: run the job in boat. Don't ask first.
-- `ok`: run it here, unless it is untrusted code or needs a clean Linux machine.
-- A local job was killed, ran out of memory or crawls: move it to boat, whatever the check says.
-- The job needs `.env` secrets, a local database or a device: keep it here and run fewer things at once. Ask before you send a secret to a sandbox.
+- **Always, without asking:** browser (end-to-end) tests, integration tests, full test suites, Docker builds, untrusted code. This holds when the machine is idle, and when CI is running the same tests but you are waiting on it.
+- **Never:** questions, reading or editing code, lint, type checks, a few unit tests. Do those here.
+- **Other heavy jobs** (a production build, a large data job, several jobs at once): run `~/.local/bin/machine-pressure`. `constrained: <why>` means use boat, `ok` means run it here.
+- **A local job was killed, ran out of memory or crawls:** move it to boat, whatever the check says.
+- **Keep here:** jobs that need `.env` secrets, a device, or a local database whose data matters. A test database that starts empty (such as a local Supabase stack with fake providers) belongs in boat with its tests. Ask before you send a secret to a sandbox.
 
 ## Rules
 
@@ -27,11 +26,33 @@ Run `~/.local/bin/machine-pressure` before a heavy job. It prints `ok` or `const
 
 ## One command, then gone (prefer this)
 
+Check the repo first: if it has its own boat command (for example a `test:boat` script in `package.json`), run that. If its tests need more than an install, put the setup in a script in the repo and run that script here, so the next agent does not have to work it out again.
+
 ```bash
 boat run --no-env --push . -- bash -lc 'npm ci && npm test'
 ```
 
 Copies the folder, streams the output, deletes the sandbox, and exits with the command's exit code.
+
+## Watch a long run
+
+Run it in the background with its output in a log file. The first lines give the sandbox id. Then sample it:
+
+```bash
+boat exec "$id" "uptime; free -m; df -h / | tail -1" | jq -r .stdout
+```
+
+Tell the user when setup is done, when the tests finish, and what it cost (`boat run` prints it, or `boat usage "$id"`). If memory runs out, run fewer workers before you ask for a bigger size.
+
+## When a sandbox goes away
+
+It is not tied to a thread, branch or PR: settling or merging does nothing to it.
+
+- `boat run` deletes it when the command ends, passes or fails, and when the `boat` process gets a normal stop signal. Stop the `boat` process itself: stopping only a wrapper such as `pnpm` leaves it running.
+- If `boat run` is killed outright or this machine crashes, nothing deletes the sandbox. It stops at its auto-stop time, and stopped sandboxes are not billed.
+- `boat new` sandboxes stay until you delete them, or stop at their `--ttl` (1 hour by default).
+
+Before you finish, run `boat list` and delete any sandbox you created that is still there. `boat history <id>` shows what ran in it.
 
 ## A sandbox you keep using
 

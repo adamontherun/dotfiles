@@ -19,9 +19,11 @@ Never make `claude`, `codex` or another CLI on PATH run a copy bundled inside a 
 - Machine-wide keys are in `~/.config/secrets/env`. Load with `set -a; . ~/.config/secrets/env; set +a`.
 
 # Cloud sandboxes (boat)
-Lean on boat, a throwaway cloud Linux machine, whenever this machine is short on resources. Don't ask first, and don't wait for things to fail.
-- Before any heavy job (install and build, full test suite, Docker build, large data job, several jobs at once), run `~/.local/bin/machine-pressure`. If it says `constrained`, run the job in boat with the `boat` skill.
+Boat is a throwaway cloud Linux machine for resource-intensive work. Use it through the `boat` skill, without asking first.
+- Always in boat, even when this machine is idle: browser (end-to-end) tests, integration tests, full test suites, and Docker builds. If the repo has its own boat command, use that.
+- Never start one to answer a question, read or edit code, or run lint, a type check or a few unit tests. Do those here.
+- For other heavy jobs (a production build, a large data job, several jobs at once), run `~/.local/bin/machine-pressure` first and use boat if it says `constrained`.
 - Move a job to boat as soon as it is killed, runs out of memory, or slows to a crawl here.
 - Always use boat for untrusted code, even when this machine is idle.
-- Keep on this machine: iOS, macOS and Xcode work, and jobs that need local databases, devices or .env secrets.
-- Say in your reply when you used boat. Delete each sandbox when you are done, because it bills while it runs.
+- Keep on this machine: iOS, macOS and Xcode work, and jobs that need devices, .env secrets, or a local database whose data matters. A test database that starts empty belongs in boat with its tests.
+- Say in your reply when you used boat. Delete each sandbox as soon as its job ends, because it bills while it runs. Settling a thread or merging a PR does not delete it.
