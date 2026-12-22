@@ -26,13 +26,23 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 
 ## One command, then gone (prefer this)
 
-Check the repo first: if it has its own boat command (for example a `test:boat` script in `package.json`), run that. If its tests need more than an install, put the setup in a script in the repo and run that script here, so the next agent does not have to work it out again.
+Check the repo first: if it has its own boat command (for example a `test:boat` script in `package.json`), run that. If it has none and its tests need more than an install, add one (see "Set up a repo").
 
 ```bash
 boat run --no-env --push . -- bash -lc 'npm ci && npm test'
 ```
 
 Copies the folder, streams the output, deletes the sandbox, and exits with the command's exit code.
+
+## Set up a repo
+
+Setup lives in the repo, so it is reviewed, versioned and the same for every agent. Setup scripts in the boat dashboard do not run with `--no-env`.
+
+1. `scripts/boat-test.sh`: installs what the sandbox lacks, starts the local stack, runs the suites. It exits non-zero if any suite failed, and refuses to run outside `/home/user`.
+2. A `test:boat` script: `boat run --no-env --push . -- bash scripts/boat-test.sh`.
+3. One line in the repo's `AGENTS.md` that says to use it for full runs.
+
+Copy the steps and tool versions from the repo's CI workflow. Node 24, pnpm, bun, uv, Deno, Docker and Chrome are already there; the Supabase CLI and Playwright's browsers are not. Wait for Docker first: `until docker info >/dev/null 2>&1; do sleep 1; done`. Use only local services and fake keys: if a suite needs a real secret, leave it out and say so.
 
 ## Watch a long run
 
@@ -50,14 +60,14 @@ It is not tied to a thread, branch or PR: settling or merging does nothing to it
 
 - `boat run` deletes it when the command ends, passes or fails, and when the `boat` process gets a normal stop signal. Stop the `boat` process itself: stopping only a wrapper such as `pnpm` leaves it running.
 - If `boat run` is killed outright or this machine crashes, boat deletes the sandbox by itself within about 15 minutes. While `boat run` is alive it keeps moving that deadline, so long jobs are not cut off.
-- `boat new` sandboxes stay until you delete them, or stop at their `--ttl` (1 hour by default). A stopped one is not billed.
+- `boat new --no-snapshots` sandboxes stay until you delete them, and are erased when their `--ttl` runs out. Without `--no-snapshots` they stop instead, and the disk is kept.
 
-Before you finish, run `boat list` and delete any sandbox you created that is still there. Every agent on every machine shares one account, so the list also shows other agents' sandboxes, and they count toward the same limit. `boat history <id>` shows what ran in one: if it is not your command, leave it alone.
+Before you finish, run `boat list` and delete any sandbox you created that is still there. The `thread` label shows which T3 thread made a `boat new` sandbox. Every agent on every machine shares one account, so the list also shows other agents' sandboxes, and they count toward the same limit. `boat history <id>` shows what ran in one: if it is not your command, leave it alone.
 
 ## A sandbox you keep using
 
 ```bash
-id=$(boat new --no-env --ttl 3600 --json | jq -r 'select(.event=="ready") | .id')
+id=$(boat new --no-env --no-snapshots --ttl 3600 --label "thread=${T3CODE_THREAD_ID:-none}" --json | jq -r 'select(.event=="ready") | .id')
 boat push "$id" .                                      # to /home/user/<folder name>
 boat exec "$id" --cwd <folder name> --timeout 0 "npm test"   # default timeout is 30 s
 boat exec "$id" --detach "npm run dev"                 # servers
@@ -66,7 +76,7 @@ boat scp "$id":path/to/file ./file                     # copy results back
 boat delete "$id" --yes
 ```
 
-`--ttl` counts from the start and is not an idle timer. Extend with `boat extend "$id" --hours 1`. `boat stop "$id"` keeps the disk for at least 14 days; `boat resume "$id"` brings it back.
+`--ttl` counts from the start and is not an idle timer: copy results back before it runs out, or extend with `boat extend "$id" --hours 1`. To pause and come back later, leave out `--no-snapshots`: `boat stop "$id"` then keeps the disk for at least 14 days, and `boat resume "$id"` brings it back.
 
 ## When it fails
 
