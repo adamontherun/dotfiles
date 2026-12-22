@@ -1,6 +1,6 @@
 ---
 name: boat
-description: Run work in a throwaway cloud Linux machine with the boat CLI. Always use it, without asking, for browser (end-to-end) tests, integration tests, full test suites and Docker builds. Also use it for other heavy jobs when machine-pressure says constrained, when a local job is killed, runs out of memory or crawls, for untrusted code, clean Linux runs and preview links, and whenever the user mentions boat, a cloud sandbox or a cloud VM. Not for questions, code reading, edits, lint or a few unit tests, and not for iOS, macOS or Xcode work.
+description: Run work in a throwaway cloud Linux machine with the boat CLI. Use it, without asking, for heavy jobs (browser or integration tests, full test suites, Docker or production builds, large data jobs) when machine-pressure says constrained or several must run at once, when a local job is killed, runs out of memory or crawls, for untrusted code, clean Linux runs and preview links, and whenever the user mentions boat, a cloud sandbox or a cloud VM. Not when this machine has room, not for questions, code reading, edits, lint or a few unit tests, and not for iOS, macOS or Xcode work.
 ---
 
 # boat
@@ -9,11 +9,12 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 
 ## When to use it
 
-- **Always, without asking:** browser (end-to-end) tests, integration tests, full test suites, Docker builds, untrusted code. This holds when the machine is idle, and when CI is running the same tests but you are waiting on it.
-- **Never:** questions, reading or editing code, lint, type checks, a few unit tests. Do those here.
-- **Other heavy jobs** (a production build, a large data job, several jobs at once): run `~/.local/bin/machine-pressure`. `constrained: <why>` means use boat, `ok` means run it here.
+- **Heavy jobs** (browser or integration tests, a full test suite, a Docker or production build, a large data job): run `~/.local/bin/machine-pressure` right before you start. `ok` means run it here; `constrained: <why>` means use boat. Run it again for each new heavy job, because other threads share this machine.
+- **Look ahead:** `ok` means room for one heavy job. For several at once, keep one here and send the others to boat. If another thread is using this repo's local test stack (`docker ps`), use boat too: both would share its ports and data.
+- **Always boat:** untrusted code.
+- **Never boat:** questions, reading or editing code, lint, type checks, a few unit tests. Do those here.
 - **A local job was killed, ran out of memory or crawls:** move it to boat, whatever the check says.
-- **Keep here:** jobs that need `.env` secrets, a device, or a local database whose data matters. A test database that starts empty (such as a local Supabase stack with fake providers) belongs in boat with its tests. Ask before you send a secret to a sandbox.
+- **Keep here:** jobs that need `.env` secrets, a device, or a local database whose data matters. A test database that starts empty (such as a local Supabase stack with fake providers) can go to boat with its tests. Ask before you send a secret to a sandbox.
 
 ## Rules
 
@@ -40,7 +41,7 @@ Setup lives in the repo, so it is reviewed, versioned and the same for every age
 
 1. `scripts/boat-test.sh`: installs what the sandbox lacks, starts the local stack, runs the suites. It exits non-zero if any suite failed, and refuses to run outside `/home/user`.
 2. A `test:boat` script: `boat run --no-env --push . -- bash scripts/boat-test.sh`.
-3. One line in the repo's `AGENTS.md` that says to use it for full runs.
+3. One line in the repo's `AGENTS.md` that says to use it for full runs when `machine-pressure` says `constrained`.
 
 Copy the steps and tool versions from the repo's CI workflow. Node 24, pnpm, bun, uv, Deno, Docker and Chrome are already there; the Supabase CLI and Playwright's browsers are not. Wait for Docker first: `until docker info >/dev/null 2>&1; do sleep 1; done`. Use only local services and fake keys: if a suite needs a real secret, leave it out and say so.
 

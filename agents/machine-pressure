@@ -1,6 +1,8 @@
 #!/bin/sh
-# Prints "ok" or "constrained: <why>". Agents run it before heavy jobs to decide
-# between this machine and a boat sandbox. Always exits 0.
+# Prints "ok" or "constrained: <why>". Agents run it right before a heavy job to decide
+# between this machine and a boat sandbox. "ok" means this machine has at least as much
+# free as a default sandbox (4 CPUs, 8 GB) and no other thread was just told ok.
+# Always exits 0.
 why=
 add() { why="${why:+$why, }$1"; }
 
@@ -9,14 +11,25 @@ if [ "$(uname -s)" = Darwin ]; then
     load=$(sysctl -n vm.loadavg | awk '{print $2}')
     # 1 normal, 2 warning, 4 critical
     [ "$(sysctl -n kern.memorystatus_vm_pressure_level)" -ge 2 ] && add "memory pressure"
+    mem=$(memory_pressure -Q | awk -v b="$(sysctl -n hw.memsize)" '/free percentage/{print int(b*$NF/100/1073741824)}')
 else
     cpus=$(nproc)
     load=$(cut -d' ' -f1 /proc/loadavg)
-    mem=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{print int(a*100/t)}' /proc/meminfo)
-    [ "$mem" -lt 20 ] && add "only $mem% memory available"
+    mem=$(awk '/^MemAvailable/{print int($2/1048576)}' /proc/meminfo)
 fi
-awk "BEGIN{exit !($load > $cpus)}" && add "load $load on $cpus CPUs"
+[ "${mem:-0}" -lt 8 ] && add "only ${mem:-0} GB memory free"
+awk "BEGIN{exit !($cpus - $load < 4)}" && add "load $load on $cpus CPUs"
 disk=$(df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}')
 [ "$disk" -lt 15 ] && add "only $disk GB disk free"
 
-if [ -n "$why" ]; then echo "constrained: $why"; else echo ok; fi
+# A job that just started doesn't show up in the load yet, so an "ok" holds the machine for 5 minutes.
+claim="$HOME/.cache/machine-pressure"
+me=${T3CODE_THREAD_ID:-}
+now=$(date +%s)
+if read -r at who 2>/dev/null <"$claim" && [ "$who" != "$me" ] && [ $((now - at)) -lt 300 ]; then
+    add "another thread started a heavy job here $(((now - at) / 60)) min ago"
+fi
+
+if [ -n "$why" ]; then echo "constrained: $why"; exit 0; fi
+[ -n "$me" ] && mkdir -p "$HOME/.cache" && echo "$now $me" >"$claim"
+echo ok

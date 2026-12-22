@@ -19,11 +19,11 @@ Never make `claude`, `codex` or another CLI on PATH run a copy bundled inside a 
 - Machine-wide keys are in `~/.config/secrets/env`. Load with `set -a; . ~/.config/secrets/env; set +a`.
 
 # Cloud sandboxes (boat)
-Boat is a throwaway cloud Linux machine for resource-intensive work. Use it through the `boat` skill, without asking first.
-- Always in boat, even when this machine is idle: browser (end-to-end) tests, integration tests, full test suites, and Docker builds. If the repo has its own boat command, use that.
+Boat is a throwaway cloud Linux machine for heavy work that this machine has no room for. Use it through the `boat` skill, without asking first.
+- Right before a heavy job (browser or integration tests, a full test suite, a Docker or production build, a large data job), run `~/.local/bin/machine-pressure`. `ok`: run it here. `constrained`: use boat. If the repo has its own boat command, use that.
+- Look ahead: `ok` covers one heavy job. If you will run several at once, keep one here and send the others to boat. Also use boat when another thread is already using this repo's local test stack here.
 - Never start one to answer a question, read or edit code, or run lint, a type check or a few unit tests. Do those here.
-- For other heavy jobs (a production build, a large data job, several jobs at once), run `~/.local/bin/machine-pressure` first and use boat if it says `constrained`.
 - Move a job to boat as soon as it is killed, runs out of memory, or slows to a crawl here.
 - Always use boat for untrusted code, even when this machine is idle.
-- Keep on this machine: iOS, macOS and Xcode work, and jobs that need devices, .env secrets, or a local database whose data matters. A test database that starts empty belongs in boat with its tests.
+- Keep on this machine: iOS, macOS and Xcode work, and jobs that need devices, .env secrets, or a local database whose data matters.
 - Say in your reply when you used boat. Delete each sandbox as soon as its job ends, because it bills while it runs. Settling a thread or merging a PR does not delete it.
