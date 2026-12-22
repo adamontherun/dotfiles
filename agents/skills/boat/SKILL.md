@@ -27,7 +27,7 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 
 ## One command, then gone (prefer this)
 
-Check the repo first: if it has its own boat command (for example a `test:boat` script in `package.json`), run that. If it has none and its tests need more than an install, add one (see "Set up a repo").
+In a repo with tests, run `~/.local/bin/boat-test` first. It finds the repo's own boat script, checked in or kept out of git, and works from a worktree. If it says there is none and the tests need more than an install, add one (see "Set up a repo").
 
 ```bash
 boat run --no-env --push . -- bash -lc 'npm ci && npm test'
@@ -37,13 +37,13 @@ Copies the folder, streams the output, deletes the sandbox, and exits with the c
 
 ## Set up a repo
 
-Setup lives in the repo, so it is reviewed, versioned and the same for every agent. Setup scripts in the boat dashboard do not run with `--no-env`.
+Setup lives in the repo, so it is reviewed, versioned and the same for every agent. Setup scripts in the boat dashboard do not run with `--no-env`. In a repo where the user does not want it checked in (team repos: ask if unsure), put the script at `.factory/boat-test.sh` in the main checkout instead, skip steps 2 and 3, and copy it to the other machines that have the repo. `.factory/` is globally gitignored.
 
 1. `scripts/boat-test.sh`: installs what the sandbox lacks, starts the local stack, runs the suites. It exits non-zero if any suite failed, and refuses to run outside `/home/user`.
 2. A `test:boat` script: `boat run --no-env --push . -- bash scripts/boat-test.sh`.
 3. One line in the repo's `AGENTS.md` that says to use it for full runs when `machine-pressure` says `constrained`.
 
-Copy the steps and tool versions from the repo's CI workflow. Node 24, pnpm, bun, uv, Deno, Docker and Chrome are already there; the Supabase CLI and Playwright's browsers are not. Wait for Docker first: `until docker info >/dev/null 2>&1; do sleep 1; done`. Use only local services and fake keys: if a suite needs a real secret, leave it out and say so.
+Copy the steps and tool versions from the repo's CI workflow. Node 24, pnpm, bun, uv, Deno, Docker and Chrome are already there; the Supabase CLI and Playwright's browsers are not. Wait for Docker first: `until docker info >/dev/null 2>&1; do sleep 1; done`. `psql` is missing too (`apt-get install postgresql-client`), containers cannot reach servers on the host until you run `sudo ufw allow from 172.16.0.0/12`, and the pushed folder has no `.git` (`git init -q && git add -A` if a test needs it). Use only local services and fake keys: if a suite needs a real secret, leave it out and say so.
 
 ## Watch a long run
 

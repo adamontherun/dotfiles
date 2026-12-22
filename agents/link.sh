@@ -26,3 +26,4 @@ for skill in "$here"/skills/*/; do
     done
 done
 link "$here/machine-pressure" "$HOME/.local/bin/machine-pressure"
+link "$here/boat-test" "$HOME/.local/bin/boat-test"

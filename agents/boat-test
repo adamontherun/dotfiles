@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs this repo's boat test script on a throwaway cloud machine, then deletes the machine.
+# Uses scripts/boat-test.sh if the repo has one, else .factory/boat-test.sh in the main
+# checkout (globally gitignored, so worktrees and boat don't have it: it is sent as text).
+# Arguments go to the script.
+set -eu
+root=$(git rev-parse --show-toplevel)
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+if [ -f "$root/scripts/boat-test.sh" ]; then
+    exec boat run --no-env --push "$root" -- bash scripts/boat-test.sh "$@"
+elif [ -f "$main/.factory/boat-test.sh" ]; then
+    exec boat run --no-env --push "$root" -- bash -c "$(cat "$main/.factory/boat-test.sh")" boat-test "$@"
+fi
+echo "No boat test script. Looked for $root/scripts/boat-test.sh and $main/.factory/boat-test.sh" >&2
+exit 1
