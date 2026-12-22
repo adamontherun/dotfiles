@@ -34,9 +34,8 @@ link_all() {
     done
     link cursor/settings.json "$cursor/settings.json"
     link cursor/keybindings.json "$cursor/keybindings.json"
-    for file in settings.json CLAUDE.md; do
-        link "claude/$file" ~/.claude/"$file"
-    done
+    link claude/settings.json ~/.claude/settings.json
+    "$dotfiles/agents/link.sh"
 
     if [[ -f $dotfiles/.private ]]; then
         chmod 600 "$dotfiles/.private"
@@ -155,7 +154,8 @@ mkdir -p ~/.terraform.d/plugin-cache
 # pnpm 11 already waits a day by default.
 npm config set min-release-age 3 || failed+=("npm config")
 
-# The global CLAUDE.md relies on the graphify skill, which lives outside this repo.
+# The graphify skill lives outside this repo. Its installer adds a section to
+# ~/.claude/CLAUDE.md, which is agents/AGENTS.md here. Drop that change: it isn't needed.
 if [[ -x ~/.local/bin/graphify && ! -d ~/.claude/skills/graphify ]]; then
     ~/.local/bin/graphify install --platform claude || failed+=("graphify skill")
 fi

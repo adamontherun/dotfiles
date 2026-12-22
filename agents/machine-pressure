@@ -1,0 +1,22 @@
+#!/bin/sh
+# Prints "ok" or "constrained: <why>". Agents run it before heavy jobs to decide
+# between this machine and a boat sandbox. Always exits 0.
+why=
+add() { why="${why:+$why, }$1"; }
+
+if [ "$(uname -s)" = Darwin ]; then
+    cpus=$(sysctl -n hw.ncpu)
+    load=$(sysctl -n vm.loadavg | awk '{print $2}')
+    # 1 normal, 2 warning, 4 critical
+    [ "$(sysctl -n kern.memorystatus_vm_pressure_level)" -ge 2 ] && add "memory pressure"
+else
+    cpus=$(nproc)
+    load=$(cut -d' ' -f1 /proc/loadavg)
+    mem=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{print int(a*100/t)}' /proc/meminfo)
+    [ "$mem" -lt 20 ] && add "only $mem% memory available"
+fi
+awk "BEGIN{exit !($load > $cpus)}" && add "load $load on $cpus CPUs"
+disk=$(df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}')
+[ "$disk" -lt 15 ] && add "only $disk GB disk free"
+
+if [ -n "$why" ]; then echo "constrained: $why"; else echo ok; fi

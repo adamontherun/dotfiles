@@ -9,7 +9,8 @@ Personal macOS setup for Python, JS/TS, Docker, Xcode and Android work, managed 
 | `Brewfile` | Packages, apps, Cursor extensions, global CLIs |
 | `config/` | git, tmux, mise and starship, linked into `~/.config` |
 | `cursor/` | Cursor settings and keybindings |
-| `claude/` | Claude Code settings and global `CLAUDE.md`, linked into `~/.claude` |
+| `claude/` | Claude Code settings, linked into `~/.claude` |
+| `agents/` | Global rules and skills shared by Claude, Codex, Antigravity and OpenCode, linked by `agents/link.sh` |
 | `install.sh` | Full setup. Safe to re-run |
 | `macOS.sh` | Firewall and system defaults |
 
@@ -51,6 +52,15 @@ Then finish by hand:
 Confirm FileVault is on in System Settings > Privacy & Security, then log out and back in so the keyboard and trackpad settings apply.
 
 To be walked through all of this, open `~/dotfiles` in Claude Code and run `/setup-mac`. It covers the gotchas as well as the steps, and checks the result at the end.
+
+## Shared agent rules on a Linux server
+
+```sh
+git clone https://github.com/adamontherun/dotfiles.git ~/dotfiles
+~/dotfiles/agents/link.sh
+```
+
+This links only the agent rules and skills. Edit `agents/AGENTS.md`, push, then `git -C ~/dotfiles pull` on the other machines. Re-run `agents/link.sh` after adding a skill.
 
 ## Secrets
 
