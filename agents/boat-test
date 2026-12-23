@@ -6,7 +6,8 @@
 # A script with a line "# boat-parts: a b" takes one part name as its argument. With no
 # arguments, each part runs on its own machine at the same time.
 # A script with a line "# boat-command: ..." also takes "--" and a command: it sets the machine
-# up, then runs that command in place of its suites.
+# up, then runs that command in place of its suites. Where a repo allows no comments in shell
+# files, both lines may start with ":" instead of "#".
 # --keep: for a T3 thread that will run this repo several times. The thread keeps its own
 # machine (one per part), so installs and images are already there on the next run. The
 # machine is erased 2 hours after its last run. `boat-test --done` deletes it sooner.
@@ -37,7 +38,7 @@ else
     exit 1
 fi
 case " $* " in *" -- "*)
-    grep -q '^# boat-command' "$script" || { echo "This repo's boat script cannot run one command yet. See 'Set up a repo' in the boat skill." >&2; exit 1; } ;;
+    grep -q '^[#:] *boat-command' "$script" || { echo "This repo's boat script cannot run one command yet. See 'Set up a repo' in the boat skill." >&2; exit 1; } ;;
 esac
 
 # Runs the command for $part. Without --keep this process becomes `boat run`.
@@ -76,7 +77,7 @@ run() {
     return "$rc"
 }
 
-parts=$(sed -n 's/^# boat-parts: *//p' "$script")
+parts=$(sed -n 's/^[#:] *boat-parts: *//p' "$script")
 part=
 case " $parts " in *" $first "*) part=$first ;; esac
 if [ "$given" -gt 0 ] || [ -z "$parts" ]; then
