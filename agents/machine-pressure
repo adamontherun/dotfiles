@@ -2,6 +2,8 @@
 # Prints "ok" or "constrained: <why>". Agents run it right before a heavy job to decide
 # between this machine and a boat sandbox. "ok" means this machine has at least as much
 # free as a default sandbox (4 CPUs, 8 GB) and no other thread was just told ok.
+# On a machine too slow for tests (touch ~/.config/slow-tests there), "ok" leaves out
+# integration and browser tests: those go to boat even when it is idle.
 # Always exits 0.
 why=
 add() { why="${why:+$why, }$1"; }
@@ -32,4 +34,8 @@ fi
 
 if [ -n "$why" ]; then echo "constrained: $why"; exit 0; fi
 [ -n "$me" ] && mkdir -p "$HOME/.cache" && echo "$now $me" >"$claim"
-echo ok
+if [ -e "$HOME/.config/slow-tests" ]; then
+    echo "ok, except integration and browser tests: they are slow on this machine, use boat for them"
+else
+    echo ok
+fi

@@ -9,7 +9,7 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 
 ## When to use it
 
-- **Heavy jobs** (browser or integration tests, a full test suite, a Docker or production build, a large data job): run `~/.local/bin/machine-pressure` right before you start. `ok` means run it here; `constrained: <why>` means use boat. Run it again for each new heavy job, because other threads share this machine.
+- **Heavy jobs** (browser or integration tests, a full test suite, a Docker or production build, a large data job): run `~/.local/bin/machine-pressure` right before you start. `ok` means run it here; `constrained: <why>` means use boat; `ok, except integration and browser tests` (a slow machine) means use boat for those, and for a full suite that includes them. Run it again for each new heavy job, because other threads share this machine.
 - **Look ahead:** `ok` means room for one heavy job. For several at once, keep one here and send the others to boat. If another thread is using this repo's local test stack (`docker ps`), use boat too: both would share its ports and data.
 - **Always boat:** untrusted code.
 - **Never boat:** questions, reading or editing code, lint, type checks, a few unit tests. Do those here.
