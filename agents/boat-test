@@ -5,6 +5,8 @@
 # Arguments go to the script.
 # A script with a line "# boat-parts: a b" takes one part name as its argument. With no
 # arguments, each part runs on its own machine at the same time.
+# A script with a line "# boat-command: ..." also takes "--" and a command: it sets the machine
+# up, then runs that command in place of its suites.
 # --keep: for a T3 thread that will run this repo several times. The thread keeps its own
 # machine (one per part), so installs and images are already there on the next run. The
 # machine is erased 2 hours after its last run. `boat-test --done` deletes it sooner.
@@ -34,6 +36,9 @@ else
     echo "No boat test script. Looked for $root/scripts/boat-test.sh and $main/.factory/boat-test.sh" >&2
     exit 1
 fi
+case " $* " in *" -- "*)
+    grep -q '^# boat-command' "$script" || { echo "This repo's boat script cannot run one command yet. See 'Set up a repo' in the boat skill." >&2; exit 1; } ;;
+esac
 
 # Runs the command for $part. Without --keep this process becomes `boat run`.
 run() {
