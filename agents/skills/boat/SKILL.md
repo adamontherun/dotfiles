@@ -27,7 +27,7 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 
 ## One command, then gone (prefer this)
 
-In a repo with tests, run `~/.local/bin/boat-test` first. It finds the repo's own boat script, checked in or kept out of git, and works from a worktree. If the script lists parts, it runs each part on its own machine at the same time and fails if any part fails; `boat-test <part>` runs one. If it says there is none and the tests need more than an install, add one (see "Set up a repo").
+In a repo with tests, run `~/.local/bin/boat-test` first. It finds the repo's own boat script, checked in or kept out of git, and works from a worktree. If the script lists parts, it runs each part on its own machine at the same time and fails if any part fails; `boat-test <part>` runs one. In a T3 thread that will run the same repo's tests several times (a fix-and-rerun loop, a flaky-test hunt), use `boat-test --keep`: the thread keeps its machine between runs (one per part), so installs, images and build caches are already there. Each run sends the current tree, removes files deleted here, and first stops what the last run left running. Run `boat-test --done` when the thread has finished; otherwise the machine is erased 2 hours after its last run, and it bills until then. A kept machine also carries database rows, caches and files the tests wrote from one run to the next, which can cause or hide a failure, so confirm a surprising result with a plain `boat-test`. A fresh machine per run stays the default. If it says there is none and the tests need more than an install, add one (see "Set up a repo").
 
 ```bash
 boat run --no-env --push . -- bash -lc 'npm ci && npm test'

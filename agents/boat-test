@@ -5,9 +5,24 @@
 # Arguments go to the script.
 # A script with a line "# boat-parts: a b" takes one part name as its argument. With no
 # arguments, each part runs on its own machine at the same time.
+# --keep: for a T3 thread that will run this repo several times. The thread keeps its own
+# machine (one per part), so installs and images are already there on the next run. The
+# machine is erased 2 hours after its last run. `boat-test --done` deletes it sooner.
 set -eu
+keep=
+case ${1:-} in --keep | --done) keep=$1 && shift ;; esac
 root=$(git rev-parse --show-toplevel)
 main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+if [ -n "$keep" ]; then
+    mine="--label thread=${T3CODE_THREAD_ID:?--keep needs a T3 thread} --label repo=$(basename "$main") --label kept=boat-test"
+    cache=$HOME/.cache/boat-test
+    mkdir -p "$cache" && find "$cache" -type f -mtime +1 -delete
+fi
+if [ "$keep" = --done ]; then
+    # shellcheck disable=SC2086
+    exec boat delete $mine --yes
+fi
+first=${1:-}
 given=$#
 if [ -f "$root/scripts/boat-test.sh" ]; then
     script=$root/scripts/boat-test.sh
@@ -19,17 +34,57 @@ else
     echo "No boat test script. Looked for $root/scripts/boat-test.sh and $main/.factory/boat-test.sh" >&2
     exit 1
 fi
+
+# Runs the command for $part. Without --keep this process becomes `boat run`.
+run() {
+    [ -n "$keep" ] || exec boat run --no-env --push "$root" -- "$@"
+    dir=$(basename "$root")
+    tmp=$(mktemp -d)
+    git -C "$root" -c core.quotePath=off ls-files -co --exclude-standard | sort -u >"$tmp/all"
+    git -C "$root" -c core.quotePath=off ls-files -d | sort -u | comm -23 "$tmp/all" - >"$tmp/files"
+    # shellcheck disable=SC2086
+    id=$(boat list $mine --label "part=${part:-all}" --filter r --json | jq -r '.sandboxes[0].id // empty')
+    if [ -n "$id" ] && [ ! -f "$cache/$id" ]; then
+        # No record of what was last sent, so files deleted here since then cannot be found.
+        boat delete "$id" --yes >/dev/null
+        id=
+    fi
+    if [ -z "$id" ]; then
+        # shellcheck disable=SC2086
+        id=$(boat new --no-env --no-snapshots --ttl 7200 $mine --label "part=${part:-all}" --json | jq -r 'select(.event=="ready") | .id')
+        echo "boat-test: new kept machine $id"
+    else
+        echo "boat-test: reusing kept machine $id"
+        boat extend "$id" --hours 2 >/dev/null
+        # Stop what an earlier run left behind (a dev server holds its port), then remove the
+        # files deleted here since the last run: `boat push` only adds and replaces.
+        # shellcheck disable=SC2016
+        boat exec "$id" -- bash -c 'd=$HOME/$1; for s in TERM KILL; do for p in /proc/[0-9]*; do case $(readlink "$p/cwd" 2>/dev/null) in "$d" | "$d"/*) kill -$s "${p#/proc/}" 2>/dev/null ;; esac; done; sleep 1; done' _ "$dir" >/dev/null
+        comm -23 "$cache/$id" "$tmp/files" | tr '\n' '\0' | xargs -0 boat exec "$id" --cwd "$dir" -- rm -f -- >/dev/null
+    fi
+    boat push "$id" "$root" >/dev/null
+    cp "$tmp/files" "$cache/$id"
+    { boat exec "$id" --cwd "$dir" --timeout 0 -- "$@" && echo 0 >"$tmp/rc" || echo $? >"$tmp/rc"; } |
+        jq --unbuffered -rj 'select(.type == "stdout" or .type == "stderr") | .data'
+    rc=$(cat "$tmp/rc")
+    echo "exit $rc · kept machine $id"
+    return "$rc"
+}
+
 parts=$(sed -n 's/^# boat-parts: *//p' "$script")
+part=
+case " $parts " in *" $first "*) part=$first ;; esac
 if [ "$given" -gt 0 ] || [ -z "$parts" ]; then
-    exec boat run --no-env --push "$root" -- "$@"
+    run "$@"
+    exit
 fi
 
 logs=$(mktemp -d)
 runs=
-# A stop signal goes to each boat process, which then deletes its machine.
+# A stop signal goes to each run. A `boat run` then deletes its machine.
 trap 'for k in $runs; do kill "${k%%:*}" 2>/dev/null || true; done' INT TERM
 for part in $parts; do
-    boat run --no-env --push "$root" -- "$@" "$part" >"$logs/$part.log" 2>&1 &
+    run "$@" "$part" >"$logs/$part.log" 2>&1 &
     runs="$runs $!:$part"
 done
 echo "One machine per part:$(printf ' %s' $parts). Logs: $logs"
