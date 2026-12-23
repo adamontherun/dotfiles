@@ -3,13 +3,44 @@
 # Uses scripts/boat-test.sh if the repo has one, else .factory/boat-test.sh in the main
 # checkout (globally gitignored, so worktrees and boat don't have it: it is sent as text).
 # Arguments go to the script.
+# A script with a line "# boat-parts: a b" takes one part name as its argument. With no
+# arguments, each part runs on its own machine at the same time.
 set -eu
 root=$(git rev-parse --show-toplevel)
 main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+given=$#
 if [ -f "$root/scripts/boat-test.sh" ]; then
-    exec boat run --no-env --push "$root" -- bash scripts/boat-test.sh "$@"
+    script=$root/scripts/boat-test.sh
+    set -- bash scripts/boat-test.sh "$@"
 elif [ -f "$main/.factory/boat-test.sh" ]; then
-    exec boat run --no-env --push "$root" -- bash -c "$(cat "$main/.factory/boat-test.sh")" boat-test "$@"
+    script=$main/.factory/boat-test.sh
+    set -- bash -c "$(cat "$script")" boat-test "$@"
+else
+    echo "No boat test script. Looked for $root/scripts/boat-test.sh and $main/.factory/boat-test.sh" >&2
+    exit 1
 fi
-echo "No boat test script. Looked for $root/scripts/boat-test.sh and $main/.factory/boat-test.sh" >&2
-exit 1
+parts=$(sed -n 's/^# boat-parts: *//p' "$script")
+if [ "$given" -gt 0 ] || [ -z "$parts" ]; then
+    exec boat run --no-env --push "$root" -- "$@"
+fi
+
+logs=$(mktemp -d)
+runs=
+# A stop signal goes to each boat process, which then deletes its machine.
+trap 'for k in $runs; do kill "${k%%:*}" 2>/dev/null || true; done' INT TERM
+for part in $parts; do
+    boat run --no-env --push "$root" -- "$@" "$part" >"$logs/$part.log" 2>&1 &
+    runs="$runs $!:$part"
+done
+echo "One machine per part:$(printf ' %s' $parts). Logs: $logs"
+tail -f "$logs"/*.log &
+tail=$!
+bad=
+for r in $runs; do
+    wait "${r%%:*}" || bad="$bad ${r#*:}"
+done
+sleep 1
+kill "$tail" 2>/dev/null || true
+wait
+[ -z "$bad" ] || { echo "boat-test: failed parts:$bad" >&2; exit 1; }
+echo "boat-test: all parts passed"

@@ -21,13 +21,13 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 - Pass `--no-env` on `boat new` and `boat run`, so secrets stored in the boat account stay out. Drop it only when the user asks.
 - `boat push` and `--push` skip gitignored files such as `.env` only inside a git repository. In any other folder they send everything: check for secrets first.
 - Delete what you create: `boat delete <id> --yes`. Never stop or delete a sandbox you did not create.
-- Ask the user before `--no-auto-stop`, a `--ttl` above 7200, a size above `default`, more than 2 sandboxes at once, `--public` URLs, or anything under `boat billing` or `boat wallet`.
+- Ask the user before `--no-auto-stop`, a `--ttl` above 7200, a size above `default`, more than 4 sandboxes at once for one thread, `--public` URLs, or anything under `boat billing` or `boat wallet`.
 - Always pass the sandbox id. `current` does not work in agent shells.
 - Prices and limits: run `boat limits`. Never quote them from memory.
 
 ## One command, then gone (prefer this)
 
-In a repo with tests, run `~/.local/bin/boat-test` first. It finds the repo's own boat script, checked in or kept out of git, and works from a worktree. If it says there is none and the tests need more than an install, add one (see "Set up a repo").
+In a repo with tests, run `~/.local/bin/boat-test` first. It finds the repo's own boat script, checked in or kept out of git, and works from a worktree. If the script lists parts, it runs each part on its own machine at the same time and fails if any part fails; `boat-test <part>` runs one. If it says there is none and the tests need more than an install, add one (see "Set up a repo").
 
 ```bash
 boat run --no-env --push . -- bash -lc 'npm ci && npm test'
@@ -39,7 +39,7 @@ Copies the folder, streams the output, deletes the sandbox, and exits with the c
 
 Setup lives in the repo, so it is reviewed, versioned and the same for every agent. Setup scripts in the boat dashboard do not run with `--no-env`. In a repo where the user does not want it checked in (team repos: ask if unsure), put the script at `.factory/boat-test.sh` in the main checkout instead, skip steps 2 and 3, and copy it to the other machines that have the repo. `.factory/` is globally gitignored.
 
-1. `scripts/boat-test.sh`: installs what the sandbox lacks, starts the local stack, runs the suites. It exits non-zero if any suite failed, and refuses to run outside `/home/user`.
+1. `scripts/boat-test.sh`: installs what the sandbox lacks, starts the local stack, runs the suites. It exits non-zero if any suite failed, and refuses to run outside `/home/user`. For a run over about 15 minutes, split it into parts that need nothing from each other (CI's separate jobs are a good guide): add a line `# boat-parts: integration e2e` near the top and take the part name as `$1`, with no argument meaning all parts in turn.
 2. A `test:boat` script: `boat run --no-env --push . -- bash scripts/boat-test.sh`.
 3. One line in the repo's `AGENTS.md` that says to use it for full runs when `machine-pressure` says `constrained`.
 
