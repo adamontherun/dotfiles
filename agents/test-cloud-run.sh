@@ -28,6 +28,9 @@ expect "heaven medium: --get" "$here/cloud-run" --get out --where
 expect "cloud-run: --get needs Heaven" HVN=1 "$here/cloud-run" --get out --where
 expect "cloud-run: --large and --get" "$here/cloud-run" --large --on boat --where
 
+mkdir "$tmp/plain"
+expect "cloud-run: $tmp/plain is not a git repository" "$here/cloud-run" --push "$tmp/plain" -- true
+
 # boat-test: a part on the boat-large line gets --large, the others and "--" runs do not.
 printf '#!/bin/sh\necho "$@"\n' >"$tmp/bin/cloud-run" && chmod +x "$tmp/bin/cloud-run"
 cd "$tmp/repo" && git init -q

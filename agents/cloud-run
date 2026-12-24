@@ -153,9 +153,7 @@ def fetch(box, there, here):
 
 def pack(push, tmp):
     """Only what git tracks or does not ignore: `hvn upload` would send .env files too."""
-    listed = subprocess.run(["git", "-C", push, "ls-files", "-coz", "--exclude-standard"], capture_output=True)
-    if listed.returncode:
-        sys.exit(f"cloud-run: {push} is not a git repository, so its secrets cannot be told apart from the rest")
+    listed = subprocess.run(["git", "-C", push, "ls-files", "-coz", "--exclude-standard"], capture_output=True, check=True)
     names = [n for n in dict.fromkeys(listed.stdout.split(b"\0")) if n and os.path.lexists(os.path.join(os.fsencode(push), n))]
     subprocess.run(["tar", "czf", f"{tmp}/in.tgz", "-C", push, "--null", "-T", "-"], input=b"\0".join(names), check=True, env={**os.environ, "COPYFILE_DISABLE": "1"})
     return f"{tmp}/in.tgz"
@@ -233,6 +231,9 @@ def main():
     if args.where:
         print(f"{provider} {size}: {why}")
         return 0
+    # Without git, neither provider can tell .env files from the rest, and both would send them.
+    if args.push and subprocess.run(["git", "-C", args.push, "rev-parse", "--git-dir"], capture_output=True).returncode:
+        sys.exit(f"cloud-run: {args.push} is not a git repository, so its secrets cannot be told apart from the rest. Run `git init` there and list them in .gitignore first.")
     print(f"cloud-run: using {provider} {size} ({why})", file=sys.stderr, flush=True)
     push = os.path.realpath(args.push) if args.push else None
     began, code = time.time(), 1

@@ -42,7 +42,7 @@ elif [ -f "$main/.factory/boat-test.sh" ]; then
     script=$main/.factory/boat-test.sh
     set -- bash -c "$(cat "$script")" boat-test "$@"
 else
-    echo "No boat test script. Looked for $root/scripts/boat-test.sh and $main/.factory/boat-test.sh" >&2
+    echo "This repo has no boat test script (scripts/boat-test.sh, or .factory/boat-test.sh in the main checkout). Run its tests with: cloud-run --push . -- bash -lc '<install> && <test>'. If they need more than an install, see 'Set up a repo' in the boat skill." >&2
     exit 1
 fi
 case " $* " in *" -- "*)
