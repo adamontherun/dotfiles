@@ -19,12 +19,14 @@ STOP = {signal.SIGTERM, signal.SIGINT}
 KEEP_FREE = {"minute": 3, "hour": 5, "day": 10}
 HEAVEN_LIMIT = 3 * 3600  # Heaven stops a machine after this long, if this script was killed outright
 # Heaven runs commands as root on a bare Ubuntu. Give it what the repos' scripts expect from
-# boat: the user, uv, and ufw (a stand-in: there is no firewall to open).
+# boat: the user, uv, ufw (a stand-in: there is no firewall to open), and names like
+# app.localhost, which need a package to resolve.
 HEAVEN_SETUP = """set -e
 useradd -m -s /bin/bash -G docker user
 echo 'user ALL=(ALL) NOPASSWD:ALL' >/etc/sudoers.d/user
 printf '#!/bin/sh\\n' >/usr/local/bin/ufw && chmod +x /usr/local/bin/ufw
 curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh >/dev/null 2>&1
+(apt-get install -y libnss-myhostname || (apt-get update && apt-get install -y libnss-myhostname)) >/dev/null 2>&1
 mkdir -p /home/user/{dir}
 [ ! -f /work/in.tgz ] || tar xzf /work/in.tgz --warning=no-unknown-keyword -C /home/user/{dir}
 mv /work/command.sh /home/user/.command.sh
