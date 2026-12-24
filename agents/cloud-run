@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Runs one command on a throwaway cloud machine, then deletes the machine.
+
+  cloud-run [--large] [--on boat|heaven] [--part NAME] [--push DIR] -- COMMAND...
+  cloud-run --where [--large]     only say which provider it would use, and why
+
+Picks the provider, so agents don't have to: Boat (4 CPUs, 8 GB) while the shared account has
+starts left, then Heaven (same size). --large is 8 CPUs and 16 GB, which only Heaven has on our
+plans. Streams the output and exits with the command's exit code. --push copies the files git
+tracks or does not ignore to /home/user/<folder name> and runs the command there.
+
+Each run is logged to ~/.local/state/heavy-jobs.tsv: time, thread, repo, "cloud-run", part,
+exit code, seconds, provider and size.
+"""
+import argparse, base64, json, os, shlex, shutil, signal, subprocess, sys, tempfile, time
+
+STOP = {signal.SIGTERM, signal.SIGINT}
+# Starts to leave for other threads: one boat-test may start several machines at once.
+KEEP_FREE = {"minute": 3, "hour": 5, "day": 10}
+HEAVEN_LIMIT = 3 * 3600  # Heaven stops a machine after this long, if this script was killed outright
+# Heaven runs commands as root on a bare Ubuntu. Give it what the repos' scripts expect from
+# boat: the user, uv, and ufw (a stand-in: there is no firewall to open).
+HEAVEN_SETUP = """set -e
+useradd -m -s /bin/bash -G docker user
+echo 'user ALL=(ALL) NOPASSWD:ALL' >/etc/sudoers.d/user
+printf '#!/bin/sh\\n' >/usr/local/bin/ufw && chmod +x /usr/local/bin/ufw
+curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh >/dev/null 2>&1
+mkdir -p /home/user/{dir}
+[ ! -f /work/in.tgz ] || tar xzf /work/in.tgz --warning=no-unknown-keyword -C /home/user/{dir}
+mv /work/command.sh /home/user/.command.sh
+chown -R user:user /home/user
+exec sudo -iu user bash -l /home/user/.command.sh
+"""
+
+
+def call(*cmd):
+    done = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if done.returncode:
+        raise RuntimeError(f"{' '.join(cmd[:3])}: {(done.stderr or done.stdout).strip()[-300:]}")
+    return done.stdout
+
+
+def hvn(*args):
+    return call("hvn", "sandbox", *args)
+
+
+def heaven_ready():
+    return bool(shutil.which("hvn")) and subprocess.run(["hvn", "sandbox", "list", "--json"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
+
+
+def boat_full():
+    """Why Boat cannot take another machine now, or None."""
+    try:
+        limits = json.loads(call("boat", "limits", "--all"))
+        if not limits["canStart"]:
+            return limits.get("blockedReason") or "Boat refuses new starts"
+        for window, spare in KEEP_FREE.items():
+            left = limits["starts"][window]["remaining"]
+            if left <= spare:
+                return f"Boat has {left} starts left this {window}"
+    except (RuntimeError, OSError, ValueError, KeyError) as error:
+        return f"Boat did not answer ({error})"
+
+
+def pick(large, on):
+    """(provider, size, why)"""
+    if large:
+        if on == "boat":
+            sys.exit("cloud-run: --large runs on Heaven only: our Boat plan has no 8 CPU machines")
+        if not heaven_ready():
+            sys.exit("cloud-run: --large needs Heaven, and hvn is not signed in here. See the boat skill.")
+        return "heaven", "large", "only Heaven has 8 CPUs on our plans"
+    if on:
+        return on, {"boat": "default", "heaven": "medium"}[on], "asked for"
+    full = boat_full()
+    if full and heaven_ready():
+        return "heaven", "medium", full
+    return "boat", "default", f"{full}, but hvn is not signed in here" if full else "starts left"
+
+
+def on_boat(push, command):
+    child = subprocess.Popen(["boat", "run", "--no-env", *(["--push", push] if push else []), "--", *command], stdin=subprocess.DEVNULL)
+    # `boat run` deletes its machine when it is told to stop, so pass the signal on and wait.
+    for name in STOP:
+        signal.signal(name, lambda *_: child.poll() is None and child.terminate())
+    code = child.wait()
+    return code if code >= 0 else 128 - code
+
+
+def on_heaven(push, command, size):
+    def stop(number, _):
+        raise SystemExit(128 + number)
+
+    for name in STOP:
+        signal.signal(name, stop)
+    folder = os.path.basename(push) if push else "work"
+    box, began, code = None, time.time(), 1
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            archive = pack(push, tmp) if push else None
+            # Hold a stop signal until the new machine's ID is known, or nothing would delete it.
+            signal.pthread_sigmask(signal.SIG_BLOCK, STOP)
+            try:
+                box = hvn("create", size, "--quiet", "--seconds", str(HEAVEN_LIMIT)).strip()
+            finally:
+                signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP)
+            began = time.time()
+            print(f"cloud-run: heaven {size} {box}", file=sys.stderr, flush=True)
+            if archive:
+                hvn("upload", box, "/work/in.tgz", archive)
+            for name, text in {
+                "command.sh": f"cd ~/{shlex.quote(folder)} && {shlex.join(command)}\n",
+                "setup.sh": HEAVEN_SETUP.replace("{dir}", shlex.quote(folder)),
+            }.items():
+                with open(f"{tmp}/{name}", "w") as f:
+                    f.write(text)
+                hvn("upload", box, f"/work/{name}", f"{tmp}/{name}")
+            hvn("exec", box, "--detach", "--job", "run", "--", "bash /work/setup.sh")
+            code = follow(box)
+        except RuntimeError as error:
+            print(f"cloud-run: {error}", file=sys.stderr)
+        except SystemExit as stopped:
+            code = stopped.code
+            raise
+        finally:
+            # A second stop signal must not leave the machine running.
+            for name in STOP:
+                signal.signal(name, signal.SIG_IGN)
+            if box:
+                remove(box, size, code, time.time() - began)
+    return code
+
+
+def pack(push, tmp):
+    """Only what git tracks or does not ignore: `hvn upload` would send .env files too."""
+    listed = subprocess.run(["git", "-C", push, "ls-files", "-coz", "--exclude-standard"], capture_output=True)
+    if listed.returncode:
+        sys.exit(f"cloud-run: {push} is not a git repository, so its secrets cannot be told apart from the rest")
+    names = [n for n in dict.fromkeys(listed.stdout.split(b"\0")) if n and os.path.lexists(os.path.join(os.fsencode(push), n))]
+    subprocess.run(["tar", "czf", f"{tmp}/in.tgz", "-C", push, "--null", "-T", "-"], input=b"\0".join(names), check=True, env={**os.environ, "COPYFILE_DISABLE": "1"})
+    return f"{tmp}/in.tgz"
+
+
+def follow(box):
+    """Prints the job's output as it comes and returns its exit code. The job outlives a lost connection."""
+    offset, failures = 0, 0
+    while True:
+        try:
+            page = json.loads(hvn("logs", box, "run", "--offset", str(offset), "--json"))
+            failures = 0
+        except (RuntimeError, ValueError) as error:
+            failures += 1
+            if failures == 20:
+                raise RuntimeError(f"lost contact with {box}: {error}") from None
+            time.sleep(3)
+            continue
+        data = base64.b64decode(page["output"])
+        sys.stdout.buffer.write(data)
+        sys.stdout.flush()
+        offset = page["next"]
+        if not data:
+            if not page["pending"]:
+                return page["exit_code"]
+            time.sleep(2)
+
+
+def remove(box, size, code, seconds):
+    for _ in range(3):
+        try:
+            cost = json.loads(hvn("delete", box))["usage"]["charged"] / 1e6
+            break
+        except (RuntimeError, ValueError, KeyError) as error:
+            problem = error
+            time.sleep(2)
+    else:
+        print(f"cloud-run: could not delete {box}: {problem}. Delete it with: hvn sandbox delete {box}", file=sys.stderr)
+        return
+    print(f"exit {code} · {int(seconds // 60)}m {int(seconds % 60):02d}s · heaven {size} · ${cost:.4f} · {box} deleted", file=sys.stderr)
+
+
+def log(repo, part, code, seconds, where):
+    row = [time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), os.environ.get("T3CODE_THREAD_ID", "-"), repo, "cloud-run", part, code, round(seconds), where]
+    try:
+        os.makedirs(os.path.expanduser("~/.local/state"), exist_ok=True)
+        with open(os.path.expanduser("~/.local/state/heavy-jobs.tsv"), "a") as f:
+            f.write("\t".join(map(str, row)) + "\n")
+    except OSError:
+        pass
+
+
+def repo_name(folder):
+    """The main checkout's name, also from a worktree."""
+    found = subprocess.run(["git", "-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+    return os.path.basename(os.path.dirname(found.stdout.strip()) if found.returncode == 0 else os.path.abspath(folder))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--large", action="store_true")
+    parser.add_argument("--on", choices=["boat", "heaven"])
+    parser.add_argument("--part", default="all")
+    parser.add_argument("--push")
+    parser.add_argument("--where", action="store_true")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not command and not args.where:
+        parser.error("no command given")
+    provider, size, why = pick(args.large, args.on)
+    if args.where:
+        print(f"{provider} {size}: {why}")
+        return 0
+    print(f"cloud-run: using {provider} {size} ({why})", file=sys.stderr, flush=True)
+    push = os.path.realpath(args.push) if args.push else None
+    began, code = time.time(), 1
+    try:
+        code = on_boat(push, command) if provider == "boat" else on_heaven(push, command, size)
+    except SystemExit as stopped:
+        code = stopped.code if isinstance(stopped.code, int) else 1
+        raise
+    finally:
+        log(repo_name(push or "."), args.part, code, time.time() - began, f"{provider} {size}")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

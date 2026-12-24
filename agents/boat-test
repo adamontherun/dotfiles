@@ -1,5 +1,6 @@
 #!/bin/sh
 # Runs this repo's boat test script on a throwaway cloud machine, then deletes the machine.
+# cloud-run picks the provider: Boat, or Heaven when Boat has no starts left.
 # Uses scripts/boat-test.sh if the repo has one, else .factory/boat-test.sh in the main
 # checkout (globally gitignored, so worktrees and boat don't have it: it is sent as text).
 # Arguments go to the script.
@@ -11,11 +12,14 @@
 # --keep: for a T3 thread that will run this repo several times. The thread keeps its own
 # machine (one per part), so installs and images are already there on the next run. The
 # machine is erased 2 hours after its last run. `boat-test --done` deletes it sooner.
-# Each run is logged to ~/.local/state/heavy-jobs.tsv: time, thread, repo, "boat-test", part,
-# exit code, seconds, and "kept" for a kept machine.
+# Kept machines are always on Boat.
+# --large: 8 CPUs and 16 GB in place of 4 and 8. Not with --keep.
+# Each run is logged to ~/.local/state/heavy-jobs.tsv, by cloud-run or, for a kept machine, here:
+# time, thread, repo, "boat-test", part, exit code, seconds, "kept".
 set -eu
 keep=
-case ${1:-} in --keep | --done) keep=$1 && shift ;; esac
+large=
+case ${1:-} in --keep | --done) keep=$1 && shift ;; --large) large=$1 && shift ;; esac
 root=$(git rev-parse --show-toplevel)
 main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 if [ -n "$keep" ]; then
@@ -44,24 +48,14 @@ case " $* " in *" -- "*)
 esac
 
 log() {
-    { mkdir -p "$HOME/.local/state" && printf '%s\t%s\t%s\tboat-test\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "${T3CODE_THREAD_ID:--}" "$(basename "$main")" "${part:-all}" "$1" "$(($(date +%s) - started))" "${keep:+kept}" >>"$HOME/.local/state/heavy-jobs.tsv"; } 2>/dev/null || true
+    { mkdir -p "$HOME/.local/state" && printf '%s\t%s\t%s\tboat-test\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "${T3CODE_THREAD_ID:--}" "$(basename "$main")" "${part:-all}" "$1" "$(($(date +%s) - started))" kept >>"$HOME/.local/state/heavy-jobs.tsv"; } 2>/dev/null || true
 }
 
-# Runs the command for $part.
+# Runs the command for $part. Without --keep this process becomes `cloud-run`.
 run() {
+    # shellcheck disable=SC2086
+    [ -n "$keep" ] || exec cloud-run $large --part "${part:-all}" --push "$root" -- "$@"
     started=$(date +%s)
-    if [ -z "$keep" ]; then
-        # In the background, so that a stop signal here reaches `boat run`, which then deletes its machine.
-        boat run --no-env --push "$root" -- "$@" &
-        child=$!
-        trap 'kill "$child" 2>/dev/null || true' INT TERM
-        rc=0
-        wait "$child" || rc=$?
-        # A signal ends that wait while boat is still deleting the machine.
-        while kill -0 "$child" 2>/dev/null; do wait "$child" || rc=$?; done
-        log "$rc"
-        return "$rc"
-    fi
     dir=$(basename "$root")
     tmp=$(mktemp -d)
     git -C "$root" -c core.quotePath=off ls-files -co --exclude-standard | sort -u >"$tmp/all"
@@ -76,6 +70,10 @@ run() {
     if [ -z "$id" ]; then
         # shellcheck disable=SC2086
         id=$(boat new --no-env --no-snapshots --ttl 7200 $mine --label "part=${part:-all}" --json | jq -r 'select(.event=="ready") | .id')
+        if [ -z "$id" ]; then
+            echo "boat-test: Boat could not start a kept machine, so this run gets a fresh one" >&2
+            exec cloud-run --part "${part:-all}" --push "$root" -- "$@"
+        fi
         echo "boat-test: new kept machine $id"
     else
         echo "boat-test: reusing kept machine $id"
@@ -106,7 +104,7 @@ fi
 
 logs=$(mktemp -d)
 runs=
-# A stop signal goes to each run. A `boat run` then deletes its machine.
+# A stop signal goes to each run. A `cloud-run` then deletes its machine.
 trap 'for k in $runs; do kill "${k%%:*}" 2>/dev/null || true; done' INT TERM
 for part in $parts; do
     run "$@" "$part" >"$logs/$part.log" 2>&1 &

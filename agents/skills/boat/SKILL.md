@@ -1,11 +1,21 @@
 ---
 name: boat
-description: Run work in a throwaway cloud Linux machine with the boat CLI. Use it, without asking, for heavy jobs (browser or integration tests, full test suites, Docker or production builds, large data jobs) when machine-pressure says constrained or several must run at once, when a local job is killed, runs out of memory or crawls, for untrusted code, clean Linux runs and preview links, and whenever the user mentions boat, a cloud sandbox or a cloud VM. Not when this machine has room, not for questions, code reading, edits, lint or a few unit tests, and not for iOS, macOS or Xcode work.
+description: Run work in a throwaway cloud Linux machine on Boat or Heaven; cloud-run and boat-test pick the provider. Use it, without asking, for heavy jobs (browser or integration tests, full test suites, Docker or production builds, large data jobs) when machine-pressure says constrained or several must run at once, when a local job is killed, runs out of memory or crawls, for untrusted code, clean Linux runs and preview links, and whenever the user mentions boat, Heaven, hvn, a cloud sandbox or a cloud VM. Not when this machine has room, not for questions, code reading, edits, lint or a few unit tests, and not for iOS, macOS or Xcode work.
 ---
 
 # boat
 
-Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they run.
+Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they run. There are two providers, and "use boat" below means either one.
+
+## Which provider
+
+Do not choose one yourself. `boat-test` and `cloud-run` do, and print their choice first:
+
+- **Boat** while our shared account has starts left: 4 CPUs, 8 GB.
+- **Heaven**, same size, when Boat has almost none left or does not answer.
+- **`--large`** (8 CPUs, 16 GB) always runs on Heaven: our Boat plan does not have it. Use it without asking when a run was killed for memory, or when its own numbers show it kept 4 CPUs busy. It costs twice as much and does not speed up a suite that mostly waits or uses 2 workers.
+
+`cloud-run --where` shows the choice without starting anything. `--on boat` or `--on heaven` forces one: only to repeat a run where a failure happened, or when the user names it.
 
 ## When to use it
 
@@ -21,7 +31,7 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 - Pass `--no-env` on `boat new` and `boat run`, so secrets stored in the boat account stay out. Drop it only when the user asks.
 - `boat push` and `--push` skip gitignored files such as `.env` only inside a git repository. In any other folder they send everything: check for secrets first.
 - Delete what you create: `boat delete <id> --yes`. Never stop or delete a sandbox you did not create.
-- Ask the user before `--no-auto-stop`, a `--ttl` above 7200, a size above `default`, more than 4 sandboxes at once for one thread, `--public` URLs, or anything under `boat billing` or `boat wallet`.
+- Ask the user before `--no-auto-stop`, a `--ttl` above 7200, a Boat size above `default`, more than 4 sandboxes at once for one thread, `--public` URLs, adding credit on Heaven, or anything under `boat billing` or `boat wallet`.
 - Before a batch the user approved (5 or more starts), run `boat limits`. Every thread on every machine shares the hourly and daily start limits, so use at most half of the starts that remain and spread the rest over later batches.
 - Always pass the sandbox id. `current` does not work in agent shells.
 - Prices and limits: run `boat limits`. Never quote them from memory.
@@ -31,10 +41,10 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 In a repo with tests, run `~/.local/bin/boat-test` first. It finds the repo's own boat script, checked in or kept out of git, and works from a worktree. If the script lists parts, it runs each part on its own machine at the same time and fails if any part fails; `boat-test <part>` runs one. To run only some tests on a machine that is set up (chosen specs, a repeat of one test), use `boat-test -- <command>`, or `boat-test <part> -- <command>` where the script says so in its `# boat-command:` line; never copy the setup lines out of the script. In a T3 thread that will run the same repo's tests several times (a fix-and-rerun loop, a flaky-test hunt), use `boat-test --keep`: the thread keeps its machine between runs (one per part), so installs, images and build caches are already there. Each run sends the current tree, removes files deleted here, and first stops what the last run left running. Run `boat-test --done` when the thread has finished; otherwise the machine is erased 2 hours after its last run, and it bills until then. A kept machine also carries database rows, caches and files the tests wrote from one run to the next, which can cause or hide a failure, so confirm a surprising result with a plain `boat-test`. A fresh machine per run stays the default. If it says there is none and the tests need more than an install, add one (see "Set up a repo").
 
 ```bash
-boat run --no-env --push . -- bash -lc 'npm ci && npm test'
+cloud-run --push . -- bash -lc 'npm ci && npm test'
 ```
 
-Copies the folder, streams the output, deletes the sandbox, and exits with the command's exit code.
+Copies the files git does not ignore, streams the output, deletes the sandbox, and exits with the command's exit code. Use it in place of `boat run`, which never falls over to Heaven. `boat-test --large` and `cloud-run --large` give the bigger size.
 
 ## Set up a repo
 
@@ -44,7 +54,7 @@ Setup lives in the repo, so it is reviewed, versioned and the same for every age
 2. A `test:boat` script: `boat run --no-env --push . -- bash scripts/boat-test.sh`.
 3. One line in the repo's `AGENTS.md` that says to use it for full runs when `machine-pressure` says `constrained`.
 
-Copy the steps and tool versions from the repo's CI workflow. Node 24, pnpm, bun, uv, Deno, Docker and Chrome are already there; the Supabase CLI and Playwright's browsers are not. Wait for Docker first: `until docker info >/dev/null 2>&1; do sleep 1; done`. `psql` is missing too (`apt-get install postgresql-client`), containers cannot reach servers on the host until you run `sudo ufw allow from 172.16.0.0/12`, and the pushed folder has no `.git` (`git init -q && git add -A` if a test needs it). Use only local services and fake keys: if a suite needs a real secret, leave it out and say so.
+Copy the steps and tool versions from the repo's CI workflow. Both providers have Node, pnpm, uv and Docker. Only Boat has bun, Deno and Chrome, so install those in the script if it needs them, and check a new script on both (`cloud-run --on heaven --push . -- bash scripts/boat-test.sh`). Not on either: the Supabase CLI and Playwright's browsers. Wait for Docker first: `until docker info >/dev/null 2>&1; do sleep 1; done`. `psql` is missing too (`apt-get install postgresql-client`), containers cannot reach servers on the host until you run `sudo ufw allow from 172.16.0.0/12`, and the pushed folder has no `.git` (`git init -q && git add -A` if a test needs it). Use only local services and fake keys: if a suite needs a real secret, leave it out and say so.
 
 ## Watch a long run
 
@@ -54,7 +64,9 @@ Run it in the background with its output in a log file. The first lines give the
 boat exec "$id" "uptime; free -m; df -h / | tail -1" | jq -r .stdout
 ```
 
-Tell the user when setup is done, when the tests finish, and what it cost (`boat run` prints it, or `boat usage "$id"`). If memory runs out, run fewer workers before you ask for a bigger size.
+On Heaven: `hvn sandbox exec "$id" -- 'uptime; free -m; df -h / | tail -1'`.
+
+Tell the user when setup is done, when the tests finish, and what it cost (`cloud-run` prints it, or `boat usage "$id"`). If memory runs out, use `--large`.
 
 ## When a sandbox goes away
 
@@ -62,6 +74,7 @@ It is not tied to a thread, branch or PR: settling or merging does nothing to it
 
 - `boat run` deletes it when the command ends, passes or fails, and when the `boat` process gets a normal stop signal. Stop the `boat` process itself: stopping only a wrapper such as `pnpm` leaves it running.
 - If `boat run` is killed outright or this machine crashes, boat deletes the sandbox by itself within about 15 minutes. While `boat run` is alive it keeps moving that deadline, so long jobs are not cut off.
+- `cloud-run` on Heaven deletes its machine the same way. If it is killed outright, Heaven stops the machine within 3 hours but keeps its disk, so delete it: `hvn sandbox list --state running,stopped`, then `hvn sandbox delete <id>`, only for an ID your own run printed.
 - `boat new --no-snapshots` sandboxes stay until you delete them, and are erased when their `--ttl` runs out. Without `--no-snapshots` they stop instead, and the disk is kept.
 
 Before you finish, run `boat list` and delete any sandbox you created that is still there. The `thread` label shows which T3 thread made a `boat new` sandbox. Every agent on every machine shares one account, so the list also shows other agents' sandboxes, and they count toward the same limit. `boat history <id>` shows what ran in one: if it is not your command, leave it alone.
@@ -78,10 +91,22 @@ boat scp "$id":path/to/file ./file                     # copy results back
 boat delete "$id" --yes
 ```
 
-`--ttl` counts from the start and is not an idle timer: copy results back before it runs out, or extend with `boat extend "$id" --hours 1`. To pause and come back later, leave out `--no-snapshots`: `boat stop "$id"` then keeps the disk for at least 14 days, and `boat resume "$id"` brings it back.
+`--ttl` counts from the start and is not an idle timer: copy results back before it runs out, or extend with `boat extend "$id" --hours 1`. If Boat has no starts left, use Heaven. Commands run as root in `/work`, and `hvn sandbox upload` sends everything, `.env` files included, so send a git archive:
+
+```bash
+id=$(hvn sandbox create medium --quiet --seconds 3600)     # an unknown size becomes the machine's name: only small, medium, large
+git archive --format=tar.gz -o /tmp/in.tgz HEAD && hvn sandbox upload "$id" /work/in.tgz /tmp/in.tgz
+hvn sandbox exec "$id" --timeout 20m -- 'tar xzf in.tgz && npm ci'     # waits 60 s without --timeout; output comes at the end
+hvn sandbox exec "$id" --detach -- 'npm run dev'           # servers
+hvn sandbox preview "$id" 3000                             # private link, for people signed in to our Heaven project
+hvn sandbox delete "$id"
+```
+
+To pause a Boat sandbox and come back later, leave out `--no-snapshots`: `boat stop "$id"` then keeps the disk for at least 14 days, and `boat resume "$id"` brings it back.
 
 ## When it fails
 
 - Not signed in (don't export the key: the CLI then skips saving it): `(. ~/.config/secrets/env; printf '%s' "$BOAT_API_KEY" | boat login --key-stdin)`
-- `limit_reached`, `rate_limited` or `trial_compute_limit_reached`: delete your own finished sandboxes and retry once. Otherwise run the job here, one at a time, and tell the user.
+- Heaven not signed in: `(. ~/.config/secrets/env; printf '%s' "$HEAVEN_API_KEY" | hvn auth login --key-stdin)`. `hvn` missing: `npm install -g @heavendotdev/cli@2026.12.18`, the version `cloud-run` was tested with.
+- `limit_reached`, `rate_limited` or `trial_compute_limit_reached`: delete your own finished sandboxes and use `cloud-run` or `boat-test`, which move to Heaven. If Heaven is full too, run the job here, one at a time, and tell the user.
 - Anything else: `boat <command> --help`, or the docs index at https://docs.boat.dev/llms.txt (add `.md` to any page URL).
