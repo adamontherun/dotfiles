@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs this repo's boat test script on a throwaway cloud machine, then deletes the machine.
-# cloud-run picks the provider: Boat, or Heaven when Boat has no starts left.
+# cloud-run picks the provider: Boat until its plan runs out, then Heaven.
 # Uses scripts/boat-test.sh if the repo has one, else .factory/boat-test.sh in the main
 # checkout (globally gitignored, so worktrees and boat don't have it: it is sent as text).
 # Arguments go to the script.
@@ -8,7 +8,9 @@
 # arguments, each part runs on its own machine at the same time.
 # A script with a line "# boat-command: ..." also takes "--" and a command: it sets the machine
 # up, then runs that command in place of its suites. Where a repo allows no comments in shell
-# files, both lines may start with ":" instead of "#".
+# files, these lines may start with ":" instead of "#".
+# A script with a line "# boat-large: e2e" names the parts that need 8 CPUs and 16 GB
+# ("all" in a script without parts). Those runs get them without --large, except with "--".
 # --keep: for a T3 thread that will run this repo several times. The thread keeps its own
 # machine (one per part), so installs and images are already there on the next run. The
 # machine is erased 2 hours after its last run. `boat-test --done` deletes it sooner.
@@ -47,12 +49,16 @@ case " $* " in *" -- "*)
     grep -q '^[#:] *boat-command' "$script" || { echo "This repo's boat script cannot run one command yet. See 'Set up a repo' in the boat skill." >&2; exit 1; } ;;
 esac
 
+large_parts=
+case " $* " in *" -- "*) ;; *) large_parts=$(sed -n 's/^[#:] *boat-large: *//p' "$script") ;; esac
+
 log() {
     { mkdir -p "$HOME/.local/state" && printf '%s\t%s\t%s\tboat-test\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "${T3CODE_THREAD_ID:--}" "$(basename "$main")" "${part:-all}" "$1" "$(($(date +%s) - started))" kept >>"$HOME/.local/state/heavy-jobs.tsv"; } 2>/dev/null || true
 }
 
 # Runs the command for $part. Without --keep this process becomes `cloud-run`.
 run() {
+    case " $large_parts " in *" ${part:-all} "*) large=--large ;; esac
     # shellcheck disable=SC2086
     [ -n "$keep" ] || exec cloud-run $large --part "${part:-all}" --push "$root" -- "$@"
     started=$(date +%s)
@@ -69,7 +75,7 @@ run() {
     fi
     if [ -z "$id" ]; then
         # shellcheck disable=SC2086
-        id=$(boat new --no-env --no-snapshots --ttl 7200 $mine --label "part=${part:-all}" --json | jq -r 'select(.event=="ready") | .id')
+        case $(cloud-run --where) in boat*) id=$(boat new --no-env --no-snapshots --ttl 7200 $mine --label "part=${part:-all}" --json | jq -r 'select(.event=="ready") | .id') ;; esac
         if [ -z "$id" ]; then
             echo "boat-test: Boat could not start a kept machine, so this run gets a fresh one" >&2
             exec cloud-run --part "${part:-all}" --push "$root" -- "$@"

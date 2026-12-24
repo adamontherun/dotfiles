@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Runs one command on a throwaway cloud machine, then deletes the machine.
 
-  cloud-run [--large] [--on boat|heaven] [--part NAME] [--push DIR] -- COMMAND...
+  cloud-run [--large] [--get PATH] [--on boat|heaven] [--part NAME] [--push DIR] -- COMMAND...
   cloud-run --where [--large]     only say which provider it would use, and why
 
-Picks the provider, so agents don't have to: Boat (4 CPUs, 8 GB) while the shared account has
-starts left, then Heaven (same size). --large is 8 CPUs and 16 GB, which only Heaven has on our
-plans. Streams the output and exits with the command's exit code. --push copies the files git
-tracks or does not ignore to /home/user/<folder name> and runs the command there.
+Picks the provider, so agents don't have to. Boat (4 CPUs, 8 GB) comes first, because its plan
+is a fixed monthly fee, until the plan's hours or starts run out. Then Heaven (same size), paid
+by the second. --large is 8 CPUs and 16 GB, which only Heaven has on our plans. Streams the
+output and exits with the command's exit code. --push copies the files git tracks or does not
+ignore to /home/user/<folder name> and runs the command there. --get copies one file or folder,
+relative to where the command ran, back to the same place here, also when the command failed.
 
 Each run is logged to ~/.local/state/heavy-jobs.tsv: time, thread, repo, "cloud-run", part,
 exit code, seconds, provider and size.
@@ -17,6 +19,7 @@ import argparse, base64, json, os, shlex, shutil, signal, subprocess, sys, tempf
 STOP = {signal.SIGTERM, signal.SIGINT}
 # Starts to leave for other threads: one boat-test may start several machines at once.
 KEEP_FREE = {"minute": 3, "hour": 5, "day": 10}
+KEEP_HOURS = 5  # plan hours to leave for machines that are still running
 HEAVEN_LIMIT = 3 * 3600  # Heaven stops a machine after this long, if this script was killed outright
 # Heaven runs commands as root on a bare Ubuntu. Give it what the repos' scripts expect from
 # boat: the user, uv, ufw (a stand-in: there is no firewall to open), and names like
@@ -60,24 +63,28 @@ def boat_full():
             left = limits["starts"][window]["remaining"]
             if left <= spare:
                 return f"Boat has {left} starts left this {window}"
+        plan = limits["planIncluded"]
+        if plan["vmHoursRemaining"] <= KEEP_HOURS:
+            return f"Boat's plan has {plan['vmHoursRemaining']:.0f} hours left until {plan['periodEnd'][:10]}"
     except (RuntimeError, OSError, ValueError, KeyError) as error:
         return f"Boat did not answer ({error})"
 
 
-def pick(large, on):
+def pick(large, get, on):
     """(provider, size, why)"""
-    if large:
-        if on == "boat":
-            sys.exit("cloud-run: --large runs on Heaven only: our Boat plan has no 8 CPU machines")
-        if not heaven_ready():
-            sys.exit("cloud-run: --large needs Heaven, and hvn is not signed in here. See the boat skill.")
-        return "heaven", "large", "only Heaven has 8 CPUs on our plans"
+    size = "large" if large else "medium"
+    if on == "boat" and (large or get):
+        sys.exit("cloud-run: --large and --get work on Heaven only")
     if on:
-        return on, {"boat": "default", "heaven": "medium"}[on], "asked for"
-    full = boat_full()
-    if full and heaven_ready():
-        return "heaven", "medium", full
-    return "boat", "default", f"{full}, but hvn is not signed in here" if full else "starts left"
+        return on, {"boat": "default", "heaven": size}[on], "asked for"
+    why = "only Heaven has 8 CPUs on our plans" if large else "--get works on Heaven only" if get else boat_full()
+    if not why:
+        return "boat", "default", "the plan has hours and starts left"
+    if heaven_ready():
+        return "heaven", size, why
+    if get:
+        sys.exit("cloud-run: --get needs Heaven, and hvn is not signed in here. See the boat skill.")
+    return "boat", "default", f"{why}, but hvn is not signed in here"
 
 
 def on_boat(push, command):
@@ -89,7 +96,7 @@ def on_boat(push, command):
     return code if code >= 0 else 128 - code
 
 
-def on_heaven(push, command, size):
+def on_heaven(push, command, size, get):
     def stop(number, _):
         raise SystemExit(128 + number)
 
@@ -119,7 +126,10 @@ def on_heaven(push, command, size):
                 hvn("upload", box, f"/work/{name}", f"{tmp}/{name}")
             hvn("exec", box, "--detach", "--job", "run", "--", "bash /work/setup.sh")
             code = follow(box)
+            if get:
+                fetch(box, f"/home/user/{folder}/{get}", os.path.join(push or ".", get))
         except RuntimeError as error:
+            code = code or 1
             print(f"cloud-run: {error}", file=sys.stderr)
         except SystemExit as stopped:
             code = stopped.code
@@ -131,6 +141,14 @@ def on_heaven(push, command, size):
             if box:
                 remove(box, size, code, time.time() - began)
     return code
+
+
+def fetch(box, there, here):
+    """`hvn download` reads only below /work."""
+    hvn("exec", box, "--timeout", "10m", "--", f"cp -r {shlex.quote(there)} /work/get")
+    os.makedirs(os.path.dirname(os.path.abspath(here)), exist_ok=True)
+    hvn("download", box, "/work/get", here, "--timeout", "30m")
+    print(f"cloud-run: copied back {here}", file=sys.stderr)
 
 
 def pack(push, tmp):
@@ -199,6 +217,7 @@ def repo_name(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--large", action="store_true")
+    parser.add_argument("--get", metavar="PATH")
     parser.add_argument("--on", choices=["boat", "heaven"])
     parser.add_argument("--part", default="all")
     parser.add_argument("--push")
@@ -208,7 +227,9 @@ def main():
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command and not args.where:
         parser.error("no command given")
-    provider, size, why = pick(args.large, args.on)
+    if args.get and (os.path.isabs(args.get) or ".." in args.get.split("/")):
+        parser.error("--get takes a path inside the folder the command runs in")
+    provider, size, why = pick(args.large, args.get, args.on)
     if args.where:
         print(f"{provider} {size}: {why}")
         return 0
@@ -216,7 +237,7 @@ def main():
     push = os.path.realpath(args.push) if args.push else None
     began, code = time.time(), 1
     try:
-        code = on_boat(push, command) if provider == "boat" else on_heaven(push, command, size)
+        code = on_boat(push, command) if provider == "boat" else on_heaven(push, command, size, args.get)
     except SystemExit as stopped:
         code = stopped.code if isinstance(stopped.code, int) else 1
         raise

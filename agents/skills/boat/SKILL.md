@@ -11,9 +11,9 @@ Cloud Ubuntu machines (root, Docker, public URLs), billed per second while they 
 
 Do not choose one yourself. `boat-test` and `cloud-run` do, and print their choice first:
 
-- **Boat** while our shared account has starts left: 4 CPUs, 8 GB.
-- **Heaven**, same size, when Boat has almost none left or does not answer.
-- **`--large`** (8 CPUs, 16 GB) always runs on Heaven: our Boat plan does not have it. Use it without asking when a run was killed for memory, or when its own numbers show it kept 4 CPUs busy. It costs twice as much and does not speed up a suite that mostly waits or uses 2 workers.
+- **Boat** first (4 CPUs, 8 GB): its plan is a fixed monthly fee, so use it up.
+- **Heaven**, same size, paid by the second, when the plan's hours or starts are nearly gone or Boat does not answer.
+- **`--large`** (8 CPUs, 16 GB) for resource-heavy jobs: a full browser suite, several browser runs at once, video rendering, other work that keeps many CPUs busy, or a job that was killed for memory. Use it without asking. It runs on Heaven, because our Boat plan does not have the size. `boat-test` adds it by itself for the parts named in the script's `boat-large` line. It does not help a suite that runs one test at a time or mostly waits.
 
 `cloud-run --where` shows the choice without starting anything. `--on boat` or `--on heaven` forces one: only to repeat a run where a failure happened, or when the user names it.
 
@@ -44,14 +44,23 @@ In a repo with tests, run `~/.local/bin/boat-test` first. It finds the repo's ow
 cloud-run --push . -- bash -lc 'npm ci && npm test'
 ```
 
-Copies the files git does not ignore, streams the output, deletes the sandbox, and exits with the command's exit code. Use it in place of `boat run`, which never falls over to Heaven. `boat-test --large` and `cloud-run --large` give the bigger size.
+Copies the files git does not ignore, streams the output, deletes the sandbox, and exits with the command's exit code. Use it in place of `boat run`, which never falls over to Heaven.
+
+To get a result back (a rendered video, a report, a build), name the file or folder. It lands in the same place here, also when the command failed:
+
+```bash
+cloud-run --large --get out/video.mp4 --push . -- bash -c '<install what it needs> && <render to out/video.mp4>'
+```
+
+Heaven has no Chrome or ffmpeg, so install them in the command.
 
 ## Set up a repo
 
 Setup lives in the repo, so it is reviewed, versioned and the same for every agent. Setup scripts in the boat dashboard do not run with `--no-env`. In a repo where the user does not want it checked in (team repos: ask if unsure), put the script at `.factory/boat-test.sh` in the main checkout instead, skip steps 2 and 3, and copy it to the other machines that have the repo. `.factory/` is globally gitignored.
 
-1. `scripts/boat-test.sh`: installs what the sandbox lacks, starts the local stack, runs the suites. It exits non-zero if any suite failed, and refuses to run outside `/home/user`. For a run over about 15 minutes, split it into parts that need nothing from each other (CI's separate jobs are a good guide): add a line `# boat-parts: integration e2e` near the top and take the part name as `$1`, with no argument meaning all parts in turn. Also take `--` and a command: after the setup and with the local stack up, run that command in place of the suites and exit with its status, and say how to call it in a line `# boat-command: -- <command>` near the top. If the repo allows no comments in shell files, start both marker lines with `:` instead of `#` and keep them to plain words (`: boat-parts: integration e2e`, `: boat-command`).
-2. A `test:boat` script: `boat run --no-env --push . -- bash scripts/boat-test.sh`.
+1. `scripts/boat-test.sh`: installs what the sandbox lacks, starts the local stack, runs the suites. It exits non-zero if any suite failed, and refuses to run outside `/home/user`. For a run over about 15 minutes, split it into parts that need nothing from each other (CI's separate jobs are a good guide): add a line `# boat-parts: integration e2e` near the top and take the part name as `$1`, with no argument meaning all parts in turn. Also take `--` and a command: after the setup and with the local stack up, run that command in place of the suites and exit with its status, and say how to call it in a line `# boat-command: -- <command>` near the top. If the repo allows no comments in shell files, start the marker lines with `:` instead of `#` and keep them to plain words (`: boat-parts: integration e2e`, `: boat-command`).
+   If a part is a full browser suite that runs tests in parallel, add `# boat-large: e2e` near the top with the names of those parts (`# boat-large: all` in a script without parts).
+2. A `test:boat` script: `boat-test`.
 3. One line in the repo's `AGENTS.md` that says to use it for full runs when `machine-pressure` says `constrained`.
 
 Copy the steps and tool versions from the repo's CI workflow. Both providers have Node, pnpm, uv and Docker. Only Boat has bun, Deno and Chrome, so install those in the script if it needs them, and check a new script on both (`cloud-run --on heaven --push . -- bash scripts/boat-test.sh`). Not on either: the Supabase CLI and Playwright's browsers. Wait for Docker first: `until docker info >/dev/null 2>&1; do sleep 1; done`. `psql` is missing too (`apt-get install postgresql-client`), containers cannot reach servers on the host until you run `sudo ufw allow from 172.16.0.0/12`, and the pushed folder has no `.git` (`git init -q && git add -A` if a test needs it). Use only local services and fake keys: if a suite needs a real secret, leave it out and say so.

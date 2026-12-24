@@ -20,6 +20,7 @@ Never make `claude`, `codex` or another CLI on PATH run a copy bundled inside a 
 
 # Cloud sandboxes (boat)
 Boat is a throwaway cloud Linux machine for heavy work that this machine has no room for. Use it through the `boat` skill, without asking first. Its commands `boat-test` and `cloud-run` pick the provider, Boat or Heaven: do not choose one yourself.
+- Normal job: `boat-test` (this repo's tests) or `cloud-run --push . -- <command>`. Resource-heavy job (a full browser suite, several browser runs at once, video rendering, other work that keeps many CPUs busy): add `--large` for 8 CPUs and 16 GB. `boat-test` adds it by itself where the repo's script asks for it. `--get <path>` brings a result file back.
 - Right before a heavy job (browser or integration tests, a full test suite, a Docker or production build, a large data job), run `~/.local/bin/machine-pressure`. `ok`: run it here. `constrained`: use boat. `ok, except ...`: use boat for the jobs it names. If the repo has its own boat command, use that.
 - Look ahead: `ok` covers one heavy job. If you will run several at once, keep one here and send the others to boat. Also use boat when another thread is already using this repo's local test stack here.
 - Never start one to answer a question, read or edit code, or run lint, a type check or a few unit tests. Do those here.
