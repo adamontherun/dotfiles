@@ -4,6 +4,8 @@
 # free as a default sandbox (4 CPUs, 8 GB) and no other thread was just told ok.
 # On a machine too slow for tests (touch ~/.config/slow-tests there), "ok" leaves out
 # integration and browser tests: those go to boat even when it is idle.
+# Every answer is also logged to ~/.local/state/heavy-jobs.tsv, next to boat-test's runs:
+# time, thread, repo, "pressure", answer.
 # Always exits 0.
 why=
 add() { why="${why:+$why, }$1"; }
@@ -32,10 +34,16 @@ if read -r at who 2>/dev/null <"$claim" && [ "$who" != "$me" ] && [ $((now - at)
     add "another thread started a heavy job here $(((now - at) / 60)) min ago"
 fi
 
-if [ -n "$why" ]; then echo "constrained: $why"; exit 0; fi
+answer() {
+    echo "$1"
+    repo=$(basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo "$PWD/x")")")
+    { mkdir -p "$HOME/.local/state" && printf '%s\t%s\t%s\tpressure\t%s\n' "$(date -u +%FT%TZ)" "${me:--}" "$repo" "$1" >>"$HOME/.local/state/heavy-jobs.tsv"; } 2>/dev/null
+    exit 0
+}
+if [ -n "$why" ]; then answer "constrained: $why"; fi
 [ -n "$me" ] && mkdir -p "$HOME/.cache" && echo "$now $me" >"$claim"
 if [ -e "$HOME/.config/slow-tests" ]; then
-    echo "ok, except integration and browser tests: they are slow on this machine, use boat for them"
+    answer "ok, except integration and browser tests: they are slow on this machine, use boat for them"
 else
-    echo ok
+    answer ok
 fi

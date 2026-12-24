@@ -11,6 +11,8 @@
 # --keep: for a T3 thread that will run this repo several times. The thread keeps its own
 # machine (one per part), so installs and images are already there on the next run. The
 # machine is erased 2 hours after its last run. `boat-test --done` deletes it sooner.
+# Each run is logged to ~/.local/state/heavy-jobs.tsv: time, thread, repo, "boat-test", part,
+# exit code, seconds, and "kept" for a kept machine.
 set -eu
 keep=
 case ${1:-} in --keep | --done) keep=$1 && shift ;; esac
@@ -41,9 +43,25 @@ case " $* " in *" -- "*)
     grep -q '^[#:] *boat-command' "$script" || { echo "This repo's boat script cannot run one command yet. See 'Set up a repo' in the boat skill." >&2; exit 1; } ;;
 esac
 
-# Runs the command for $part. Without --keep this process becomes `boat run`.
+log() {
+    { mkdir -p "$HOME/.local/state" && printf '%s\t%s\t%s\tboat-test\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "${T3CODE_THREAD_ID:--}" "$(basename "$main")" "${part:-all}" "$1" "$(($(date +%s) - started))" "${keep:+kept}" >>"$HOME/.local/state/heavy-jobs.tsv"; } 2>/dev/null || true
+}
+
+# Runs the command for $part.
 run() {
-    [ -n "$keep" ] || exec boat run --no-env --push "$root" -- "$@"
+    started=$(date +%s)
+    if [ -z "$keep" ]; then
+        # In the background, so that a stop signal here reaches `boat run`, which then deletes its machine.
+        boat run --no-env --push "$root" -- "$@" &
+        child=$!
+        trap 'kill "$child" 2>/dev/null || true' INT TERM
+        rc=0
+        wait "$child" || rc=$?
+        # A signal ends that wait while boat is still deleting the machine.
+        while kill -0 "$child" 2>/dev/null; do wait "$child" || rc=$?; done
+        log "$rc"
+        return "$rc"
+    fi
     dir=$(basename "$root")
     tmp=$(mktemp -d)
     git -C "$root" -c core.quotePath=off ls-files -co --exclude-standard | sort -u >"$tmp/all"
@@ -74,6 +92,7 @@ run() {
         jq --unbuffered -rj 'select(.type == "stdout" or .type == "stderr") | .data'
     rc=$(cat "$tmp/rc")
     echo "exit $rc · kept machine $id"
+    log "$rc"
     return "$rc"
 }
 
