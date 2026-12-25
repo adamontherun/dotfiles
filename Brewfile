@@ -33,12 +33,12 @@ brew "uv"       # Python
 brew "oven-sh/bun/bun", trusted: true
 
 # Cloud and services
+cask "1password-cli"
 brew "awscli"
 brew "libpq", link: true   # psql client; databases run in Docker
 brew "livekit-cli"
 brew "rclone"
 brew "render"
-brew "gemini-cli"
 brew "anomalyco/tap/opencode-v2", trusted: true
 brew "hashicorp/tap/terraform", trusted: true
 brew "stripe/stripe-cli/stripe", trusted: true
@@ -65,6 +65,7 @@ brew "whisper.cpp"
 brew "yt-dlp"
 
 # Apps
+cask "chatgpt"
 cask "claude"
 cask "codex"     # Codex CLI; T3 updates it with brew upgrade
 cask "cursor"
@@ -80,6 +81,7 @@ cask "obs"
 cask "postman"
 cask "slack"
 cask "spotify"
+cask "t3-code"
 cask "tableplus"
 cask "tailscale-app"
 cask "zoom"
@@ -120,5 +122,7 @@ npm "@aws/agentcore"
 npm "@fission-ai/openspec"
 npm "@posthog/cli"
 npm "@shopify/cli"
+npm "eas-cli"
+npm "hyperframes"
 npm "mjml"
 npm "vercel"

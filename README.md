@@ -6,10 +6,10 @@ Personal macOS setup for Python, JS/TS, Docker, Xcode and Android work, managed 
 |---|---|
 | `.zprofile` | Login environment and `PATH` |
 | `.zshrc`, `.aliases` | Interactive shell |
-| `Brewfile` | Packages, apps, Cursor extensions, global CLIs |
+| `Brewfile` | Packages, apps, Cursor extensions, global CLIs. `install.sh` adds the Claude Code, Antigravity and HeyGen CLIs |
 | `config/` | git, tmux, mise and starship, linked into `~/.config` |
 | `cursor/` | Cursor settings and keybindings |
-| `claude/` | Claude Code settings, linked into `~/.claude` |
+| `claude/` | Claude Code settings, linked into `~/.claude`. Keeps session history for 200 days |
 | `agents/` | Global rules and skills shared by Claude, Codex, Antigravity and OpenCode, linked by `agents/link.sh` |
 | `install.sh` | Full setup. Safe to re-run |
 | `macOS.sh` | Firewall and system defaults |
@@ -47,7 +47,8 @@ Then finish by hand:
 2. Open Docker Desktop once and let it install its helper.
 3. Sign in to Tailscale, add `~/.ssh/id_ed25519.pub` to the mac mini with `ssh-copy-id`, and remove the old Mac's key from the mini and GitHub.
 4. Run `aws login`, sign in to the apps, and copy back anything you saved from the list above.
-5. Run `claude` to sign in, reinstall plugins with `/plugin`, and re-add MCP servers with `claude mcp add`. Their tokens live in `~/.claude.json`, which stays out of the repo.
+5. Run `claude`, `codex`, `agy` and `opencode` to sign in. Claude's plugins are listed in `claude/settings.json`. Re-add MCP servers with `claude mcp add`. Their tokens live in `~/.claude.json`, which stays out of the repo.
+6. Copy the private tools from another Mac: `~/.local/bin/{boat,env-sync}`, `~/.local/share/google-box` and `~/.config/{google-box,secrets}`, then link `google-box` into `~/.local/bin`. Clone the `factory` repo into `~/Documents/projects` and run its `install.sh` for Claude, Codex and Antigravity. Until then, Claude's Stop hook has no script to run.
 
 Confirm FileVault is on in System Settings > Privacy & Security, then log out and back in so the keyboard and trackpad settings apply.
 

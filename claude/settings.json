@@ -1,4 +1,5 @@
 {
+  "cleanupPeriodDays": 200,
   "attribution": {
     "commit": "",
     "pr": ""
@@ -14,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/skills/factory/hooks/jev-stop.sh",
+            "command": "/Users/adamsmith/Documents/projects/factory/hooks/lint-stop.sh",
             "timeout": 180
           }
         ]
@@ -25,7 +26,10 @@
     "ponytail@ponytail": true,
     "pstack@cursor-plugins": true,
     "skills-for-real-engineers@anthropic-plugin-directory": true,
-    "vercel@claude-plugins-official": true
+    "vercel@claude-plugins-official": true,
+    "expo@claude-plugins-official": true,
+    "elevenlabs@elevenlabs": true,
+    "frontend-design@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "claude-jev": {
@@ -45,6 +49,12 @@
         "source": "git",
         "url": "https://github.com/cursor/plugins.git"
       }
+    },
+    "elevenlabs": {
+      "source": {
+        "source": "github",
+        "repo": "elevenlabs/plugin"
+      }
     }
   },
   "alwaysThinkingEnabled": true,
@@ -54,5 +64,8 @@
   "skipWorkflowUsageWarning": true,
   "preferredNotifChannel": "terminal_bell",
   "agentPushNotifEnabled": true,
-  "voiceEnabled": true
+  "voiceEnabled": true,
+  "model": "claude-opus-5-6",
+  "switchModelsOnFlag": true,
+  "theme": "auto"
 }

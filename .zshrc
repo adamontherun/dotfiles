@@ -1,6 +1,9 @@
-# Some installers replace this symlink with a regular file, which silently
-# disconnects it from the repo.
-[[ -L ~/.zshrc ]] || print -u2 "warning: ~/.zshrc is not a symlink. Run ~/dotfiles/install.sh --links"
+# Some installers replace these symlinks with regular files, which silently
+# disconnects them from the repo.
+for file in ~/.zshrc ~/.claude/settings.json; do
+    [[ -L $file ]] || print -u2 "warning: $file is not a symlink. Run ~/dotfiles/install.sh --links"
+done
+unset file
 
 # History
 HISTFILE=~/.zsh_history

@@ -62,7 +62,7 @@ Once these are done, have the person run `install.sh` again. It picks up the Xco
   - An IAM user or role needs the `SignInLocalDevelopmentAccess` policy. The root user works without it, but suggest an IAM user for daily use.
   
   Check with `aws sts get-caller-identity`, but don't repeat the account ID anywhere public.
-- **Claude Code:** sign in, reinstall plugins with `/plugin` and re-add MCP servers with `claude mcp add`.
+- **Claude Code:** sign in, check `/plugin` shows the plugins from `claude/settings.json`, and re-add MCP servers with `claude mcp add`.
 - **Apps:** the person signs in to each one. List the casks from the `Brewfile` so nothing gets missed.
 
 ## 6. Check everything
@@ -71,6 +71,7 @@ Run these and report what passes and what doesn't, with the fix for each failure
 
 ```sh
 brew bundle check --verbose --file=~/dotfiles/Brewfile
+which claude codex agy opencode heygen hvn
 for f in ~/.zprofile ~/.zshrc ~/.aliases ~/.config/git/config ~/.claude/settings.json ~/.private; do
     [[ $(readlink $f) == $HOME/dotfiles/* ]] || echo "not linked: $f"
 done

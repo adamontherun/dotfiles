@@ -113,6 +113,25 @@ brew bundle install --file="$dotfiles/Brewfile" || failed+=("brew bundle")
 
 link_all
 
+# Agent CLIs that keep themselves up to date. With ~/.local/bin on PATH their
+# installers leave the shell profiles alone, which are tracked in this repo.
+export PATH="$HOME/.local/bin:$PATH"
+for cli url in \
+    claude https://claude.ai/install.sh \
+    heygen https://static.heygen.ai/cli/install.sh; do
+    [[ -x ~/.local/bin/$cli ]] && continue
+    curl -fsSL "$url" | bash || true
+    [[ -x ~/.local/bin/$cli ]] || failed+=("$cli")
+done
+
+# Antigravity. Its installer always adds a PATH line to the shell profiles, so
+# give it a throwaway home for those.
+if [[ ! -x ~/.local/bin/agy ]]; then
+    curl -fsSL https://antigravity.google/cli/install.sh |
+        HOME=$(mktemp -d) bash -s -- --dir "$HOME/.local/bin" || true
+    [[ -x ~/.local/bin/agy ]] || failed+=("agy")
+fi
+
 # Git identity
 for key label in user.name "Full name for git" user.email "Email for git"; do
     git config --file ~/.gitconfig --get "$key" >/dev/null && continue
@@ -153,6 +172,15 @@ mkdir -p ~/.terraform.d/plugin-cache
 # Skip npm packages published in the last 3 days (written to ~/.npmrc).
 # pnpm 11 already waits a day by default.
 npm config set min-release-age 3 || failed+=("npm config")
+
+# Heaven's CLI, at the version agents/cloud-run was tested with.
+[[ -x /opt/homebrew/bin/hvn ]] || npm install -g @heavendotdev/cli@2026.12.18 || failed+=("hvn")
+
+# Claude Code skills from public repos, each checked by one of its skills.
+for skill repo in animate emilkowalski/skills impeccable pbakaus/impeccable; do
+    [[ -d ~/.claude/skills/$skill ]] && continue
+    npx -y skills add "$repo" --global --agent claude-code --skill '*' --copy --yes </dev/null || failed+=("$repo skills")
+done
 
 # The graphify skill lives outside this repo. Its installer adds a section to
 # ~/.claude/CLAUDE.md, which is agents/AGENTS.md here. Drop that change: it isn't needed.
